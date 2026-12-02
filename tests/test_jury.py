@@ -367,7 +367,7 @@ class TestWebApp(unittest.TestCase):
                 self.assertEqual(r.status, 200)
         finally:
             self.web_app.ACCESS_CODE = ""
-        status, body = self.call("/api/index?__path=/api/status")       # how vercel.json rewrites every URL
+        status, body = self.call("/api/index?__path=/api/status")       # a rewritten URL still reaches the right route
         self.assertEqual((status, json.loads(body)["version"]), (200, self.web_app.VERSION))
 
     def test_errors_are_readable(self):

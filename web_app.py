@@ -153,7 +153,7 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length) or b"{}")
 
     def _real_path(self):
-        """Online, vercel.json rewrites every URL to /api/index?__path=/original/path: restore the original path."""
+        """If a proxy rewrote the URL to ?__path=/original/path, restore the original path (harmless otherwise)."""
         url = urlparse(self.path)
         q = parse_qs(url.query, keep_blank_values=True)
         if "__path" in q:

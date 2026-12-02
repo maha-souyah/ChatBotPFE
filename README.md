@@ -79,8 +79,8 @@ accept at most 4.5 MB per request):
   that it cannot be edited (a changed grade is refused);
 - the Gemini key comes from the environment variables and cannot be changed from the page;
 - the feedback file is temporary: problems are reported as **GitHub issues**;
-- files: `api/index.py` (entry point, reuses `web_app.py`), `vercel.json` (every URL goes to that function, 300 s
-  maximum per request), `.vercelignore`.
+- files: `pyproject.toml` (`[tool.vercel] entrypoint = "web_app:Handler"`: Vercel sends every URL to the same
+  request handler as the local server), `vercel.json`, `.vercelignore`.
 
 ## How to test it (5 minutes)
 
@@ -166,7 +166,7 @@ samples/              fictional report (MD, DOCX, PDF) and slides (PPTX, generat
 tests/test_jury.py    34 tests: documents, jury, offline, Gemini (simulated), session, HTTP server
 docs/                 workflow diagram (Excalidraw + generator, SVG, PNG), screenshot
 start.sh, start.bat   one-command start
-api/, vercel.json     online deployment (Vercel)
+pyproject.toml        online deployment (Vercel entry point), with vercel.json and .vercelignore
 ```
 
 ## Common errors

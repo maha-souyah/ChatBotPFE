@@ -1,0 +1,11 @@
+# Used by Vercel for the online deployment (the local version only needs requirements.txt).
+[project]
+name = "jury-pfe-ai"
+version = "2.1.0"
+description = "Rehearse a final-year project (PFE) defense in front of an AI jury"
+requires-python = ">=3.12"
+dependencies = ["pypdf>=5.0", "python-docx>=1.1", "python-pptx>=1.0"]
+
+[tool.vercel]
+# Vercel runs this request handler (standard library http.server) and routes every URL to it.
+entrypoint = "web_app:Handler"

@@ -1,10 +1,3 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "functions": {
-    "api/index.py": {
-      "maxDuration": 300,
-      "excludeFiles": "{.venv/**,tests/**,docs/**,sessions/**,feedback/**,samples/build_sample_presentation.py}"
-    }
-  },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index?__path=/$1" }]
+  "$schema": "https://openapi.vercel.sh/vercel.json"
 }
