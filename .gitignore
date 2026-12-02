@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+.env
+sessions/
+feedback/
+.DS_Store
+# course material, not part of the app
+Guide - *.pdf
