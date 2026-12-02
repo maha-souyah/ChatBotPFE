@@ -1,0 +1,8 @@
+.venv
+.env
+sessions
+feedback
+docs
+tests
+Guide - *.pdf
+__pycache__
