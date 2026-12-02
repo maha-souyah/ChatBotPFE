@@ -108,7 +108,7 @@
   td.act { width: 44px; text-align: right; padding-top: 20px !important; }
   .iconbtn { padding: 6px; border-color: transparent; background: transparent; color: var(--muted); }
   .iconbtn:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad); filter: none; }
-  .addrow { margin-top: 12px; } .addrow button { display: inline-flex; align-items: center; gap: 6px; }
+  .addrow { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .addrow button { display: inline-flex; align-items: center; gap: 6px; }
 
   .toggle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
   .toggle input { appearance: none; width: 34px; height: 20px; border-radius: 99px; background: #cbd5e1; position: relative; flex: none; cursor: pointer; margin: 1px 0 0; }
@@ -283,7 +283,7 @@
             <div class="bd">
               <table class="jury"><thead><tr><th data-t="colMember"></th><th data-t="colTemp"></th><th></th></tr></thead>
                 <tbody id="members"></tbody></table>
-              <div class="addrow"><button class="ghost" id="addMember"></button></div>
+              <div class="addrow" id="addMembers"></div>
             </div>
           </section>
         </div>
@@ -410,7 +410,7 @@ const T = {
     dropReport: "Report", dropSlides: "Presentation", required: "required", optional: "optional",
     dropHintReport: "PDF, DOCX, MD or TXT - click or drop", dropHintSlides: "PPTX or PDF - click or drop",
     langNote: "The jury speaks the language of your documents.",
-    addMember: "Add a member", options: "Options",
+    addMember: "Add", juryFull: "The jury is complete (5 members maximum).", options: "Options",
     numQ: "Number of questions", difficulty: "Difficulty", language: "Language", answerTime: "Time per answer",
     followups: "<b>Follow-up questions</b><small>The jury digs deeper when an answer is incomplete.</small>",
     pitch: "<b>Start with the pitch</b><small>First question: present your project in 5 minutes.</small>",
@@ -481,7 +481,7 @@ const T = {
     dropReport: "Rapport", dropSlides: "Présentation", required: "obligatoire", optional: "facultatif",
     dropHintReport: "PDF, DOCX, MD ou TXT - cliquez ou déposez", dropHintSlides: "PPTX ou PDF - cliquez ou déposez",
     langNote: "Le jury parle la langue de vos documents.",
-    addMember: "Ajouter un membre", options: "Options",
+    addMember: "Ajouter", juryFull: "Le jury est complet (5 membres au maximum).", options: "Options",
     numQ: "Nombre de questions", difficulty: "Difficulté", language: "Langue", answerTime: "Temps par réponse",
     followups: "<b>Relances</b><small>Le jury creuse quand une réponse est incomplète.</small>",
     pitch: "<b>Commencer par l'exposé</b><small>Première question : présentez votre projet en 5 minutes.</small>",
@@ -557,7 +557,6 @@ function applyTexts() {
   $("uiLang").value = ui;
   document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = t(el.dataset.t); });
   $("helpBtn").innerHTML = icon("help") + t("help"); $("reportBtn").innerHTML = icon("flag") + t("report");
-  $("addMember").innerHTML = icon("plus") + t("addMember");
   renderDrop("report"); renderDrop("presentation");
   $("answer").placeholder = t("placeholder");
   fillSelect("language", t("langs")); fillSelect("difficulty", t("diffs"), "medium");
@@ -607,14 +606,20 @@ function renderMembers() {
   $("members").querySelectorAll("select.role").forEach(s => s.onchange = () => { jury[s.dataset.i].role = s.value; changed(); });
   $("members").querySelectorAll("select.temp").forEach(s => s.onchange = () => { jury[s.dataset.i].temperament = s.value; changed(); });
   $("members").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { jury.splice(+b.dataset.rm, 1); changed(); });
-  $("addMember").disabled = jury.length >= (STATUS.max_jury || 5);
+  renderAddButtons();
   renderRoster();
 }
-$("addMember").onclick = () => {
+// One button per role that is not in the jury yet ("+ Add Communication Expert"), instead of a generic "Add a member".
+function renderAddButtons() {
   const used = new Set(jury.map(m => m.role));
-  const role = ["technical", "rapporteur", "industry", "communication", "supervisor", "president"].find(r => !used.has(r)) || "technical";
-  jury.push({ role, temperament: "neutral" }); preset = null; renderPresets(); renderMembers();
-};
+  const free = Object.keys(STATUS.roles).filter(r => !used.has(r));
+  const box = $("addMembers");
+  if (jury.length >= (STATUS.max_jury || 5)) { box.innerHTML = `<span class="muted">${t("juryFull")}</span>`; return; }
+  box.innerHTML = free.map(r => `<button class="ghost" data-add="${r}">${icon("plus")}${t("addMember")} : ${esc(STATUS.roles[r].name[ui])}</button>`).join("");
+  box.querySelectorAll("[data-add]").forEach(b => b.onclick = () => {
+    jury.push({ role: b.dataset.add, temperament: "neutral" }); preset = null; renderPresets(); renderMembers();
+  });
+}
 
 // ---------------------------------------------------------------- setup: AI key
 let aiEditing = false;
