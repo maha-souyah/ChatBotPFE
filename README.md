@@ -8,13 +8,18 @@ baseline, a figure on a slide that is not in the report... Students usually prep
 lists and discover the weak points of their work on defense day.
 
 Jury PFE AI reads the **report** and the **presentation**, finds what a jury would attack, and runs a mock defense.
-You choose the jury, like a real one: each member has a **role** (president, examiner, industry expert,
-supervisor) and a **temperament** (benevolent, neutral, demanding, devil's advocate, in a hurry). Members ask
-their questions one by one, react to your answers, dig deeper when an answer is vague, and every answer gets a
-grade, feedback and a stronger example answer. The defense runs **in French or in English, automatically
+You choose the jury, like a real one. By default it has **4 members, each examining one part of the work**:
+the **president** (overview, problem statement, contribution), the **technical expert** (architecture, technical
+choices, tests), the **rapporteur** (the written report: structure, state of the art, references) and the
+**industry expert** (business value, cost, deployment). A **communication expert** (slides and oral) or the
+**supervisor** can be added (5 members at most). Each member also has a **temperament**: benevolent, neutral,
+demanding, devil's advocate or in a hurry. Members ask their questions one by one, react to your answers,
+dig deeper when an answer is vague, and every answer gets a grade, feedback and a stronger example answer. The defense runs **in French or in English, automatically
 following the language of your documents**.
 
 ![workflow](docs/jury-pfe-workflow.png)
+
+![setup screen](docs/ui-setup.png)
 
 ![defense screen](docs/ui-defense.png)
 
@@ -80,7 +85,7 @@ Automated tests (no network, the Gemini API is simulated):
 | | |
 |---|---|
 | Documents | report: PDF, DOCX, MD, TXT · presentation: PPTX (with speaker notes) or PDF |
-| Jury | 3 ready-made juries (classic, benevolent, tough) or 1 to 4 custom members: role x temperament |
+| Jury | 4 members by default (president, technical expert, rapporteur, industry expert), 3 ready-made juries (classic, benevolent, tough), or 1 to 5 custom members: role x temperament |
 | Options | number of questions, difficulty (easy / medium / hard), follow-ups, opening pitch ("present your project in 5 minutes"), time limit per answer, language (auto / French / English) |
 | Confidential mode | no AI call at all: the documents never leave the computer |
 | Answering | typing or voice dictation, questions and reactions read aloud, timer, hint, skip, end early |
