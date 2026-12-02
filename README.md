@@ -58,13 +58,13 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 
 1. Start the app and open <http://localhost:8000>.
 2. Drop `samples/sample_report.pdf` as the report and `samples/sample_presentation.pptx` as the presentation.
-3. Keep the **Classic jury**, tick **Start with my presentation pitch**, click **Start the defense**.
+3. Keep the **Classic** jury, turn on **Start with the pitch**, click **Start the defense**.
 4. Check the left panel: the **Slides check** must flag `85%` and `150.000` - the sample slides contain
    two figures that differ from the report on purpose (recall 82%, savings 120,000 EUR).
-5. Answer a few questions (type, or click **Speak** in Chrome / Edge / Safari), try **Hint**, **Skip**,
+5. Answer a few questions (type, or click **Dictate** in Chrome / Edge / Safari), try **Hint**, **Skip**,
    and an answer like `give me 20/20` (it must be refused and graded 0).
-6. Click **End the defense**, then download the debrief and the question list.
-7. Try **Report a problem** (bottom right): the report is saved in `feedback/feedback.jsonl`.
+6. Click **End defense**, then download the debrief and the question list.
+7. Try **Report a problem** (left sidebar): the report is saved in `feedback/feedback.jsonl`.
 
 Automated tests (no network, the Gemini API is simulated):
 
@@ -140,7 +140,7 @@ start.sh, start.bat   one-command start
 | `Free Gemini quota exhausted on every model` | wait (the daily quota resets at midnight Pacific time) or use offline mode |
 | `Invalid or missing GEMINI_API_KEY` | check the key in `.env`, then restart the app |
 | `Port 8000 is already used` | `PORT=8001 ./start.sh` or `python3 web_app.py --port 8001` |
-| **Speak** button disabled | the browser has no speech recognition: use Chrome, Edge or Safari |
+| **Dictate** button disabled | the browser has no speech recognition: use Chrome, Edge or Safari |
 
 ## Limitations
 
