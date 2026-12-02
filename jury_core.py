@@ -1236,7 +1236,7 @@ class Session:
                            "evaluation": asdict(t.evaluation) if t.evaluation else None} for t in self.turns]}
 
     @classmethod
-    def from_state(cls, st: dict) -> "Session":
+    def from_state(cls, st: dict, api_key: str = "") -> "Session":
         """Rebuilds a session from to_state() (the server signs the state, so it cannot be edited by the browser)."""
         s = cls.__new__(cls)
         s.id, s.lang, s.started = st["id"], st["lang"], st["started"]
@@ -1251,7 +1251,7 @@ class Session:
         s.turns = [Turn(question=Question(**t["question"]), answer=t["answer"],
                         evaluation=Evaluation(**t["evaluation"]) if t["evaluation"] else None,
                         skipped=t["skipped"], seconds=t["seconds"]) for t in st["turns"]]
-        s.backend = GeminiBackend() if st["backend"] == "gemini" and ai_available() else OfflineBackend()
+        s.backend = GeminiBackend(api_key or None) if st["backend"] == "gemini" and (api_key or ai_available()) else OfflineBackend()
         return s
 
     def save(self, folder: str | Path = HERE / "sessions") -> Path:

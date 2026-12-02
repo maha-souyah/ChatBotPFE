@@ -419,6 +419,8 @@ const T = {
     aiForced: "The app was started with --offline: the AI is disabled. Restart it without --offline to use it.",
     aiRemote: "Only the computer running the app can add the AI key. Ask its owner, or continue in offline mode.",
     aiRemoveConfirm: "Remove the Gemini key from this computer? The app will switch to offline mode.",
+    aiPrivacyOnline: "Your key stays in this browser tab and is forgotten when you close it. The server uses it only to call Gemini for your requests and never stores it. Without a key the app works in offline mode with generic questions.",
+    aiRemoveMine: "Forget my key",
     docsTitle: "Documents", juryTitle: "Jury", colMember: "Member", colFocus: "Examines", colTemp: "Temperament",
     jurySub: "Each member examines one part of your work.",
     dropReport: "Report", dropSlides: "Presentation", required: "required", optional: "optional",
@@ -494,6 +496,8 @@ const T = {
     aiForced: "L'application a été lancée avec --offline : l'IA est désactivée. Relancez-la sans --offline pour l'utiliser.",
     aiRemote: "Seul l'ordinateur qui fait tourner l'application peut ajouter la clé IA. Demandez à son propriétaire, ou continuez hors ligne.",
     aiRemoveConfirm: "Retirer la clé Gemini de cet ordinateur ? L'application passera en mode hors ligne.",
+    aiPrivacyOnline: "Votre clé reste dans cet onglet du navigateur et est oubliée à sa fermeture. Le serveur l'utilise uniquement pour appeler Gemini pour vos requêtes et ne l'enregistre jamais. Sans clé, l'application fonctionne hors ligne avec des questions génériques.",
+    aiRemoveMine: "Oublier ma clé",
     docsTitle: "Documents", juryTitle: "Jury", colMember: "Membre", colFocus: "Examine", colTemp: "Tempérament",
     jurySub: "Chaque membre examine une partie de votre travail.",
     dropReport: "Rapport", dropSlides: "Présentation", required: "obligatoire", optional: "facultatif",
@@ -555,7 +559,9 @@ let ui = (localStorage.getItem("uiLang") || (navigator.language || "en").slice(0
 const t = k => T[ui][k] ?? T.en[k] ?? k;
 const tr = (group, k) => (t(group) || {})[k] ?? String(k).replaceAll("_", " ");
 
-let sessionState = "", sessionBackend = "", lastNotices = [], accessCode = sessionStorage.getItem("accessCode") || "";
+let sessionState = "", sessionBackend = "", lastNotices = [], accessCode = sessionStorage.getItem("accessCode") || "",
+    userKey = sessionStorage.getItem("geminiKey") || "";
+const authHeaders = () => ({ "X-Access-Code": accessCode, ...(userKey ? { "X-Gemini-Key": userKey } : {}) });
 let STATUS = null, sessionId = null, sessionLang = "en", files = { report: null, presentation: null };
 let jury = [], preset = "classic", timerStart = null, timerHandle = null, recognition = null, busy = false;
 let answerLimit = 0, step = "setup", lastMember = null, sessionJury = [];
@@ -601,7 +607,7 @@ function setBackend() {
   $("backend").textContent = STATUS.backend === "gemini" ? t("ai") : t("noKey");
   $("dot").className = "dot" + (STATUS.backend === "gemini" ? " ai" : "");
 }
-fetch("/api/status").then(r => r.json()).then(s => {
+fetch("/api/status", { headers: authHeaders() }).then(r => r.json()).then(s => {
   STATUS = s;
   if (s.access_required && !accessCode) setTimeout(() => askAccess(false), 0);
   jury = s.presets.classic.map(m => ({ ...m }));
@@ -647,28 +653,30 @@ function renderAddButtons() {
 let aiEditing = false;
 function renderAI() {
   const on = STATUS.backend === "gemini";
+  const own = !STATUS.key_editable && STATUS.user_key_allowed;          // online: each user may use their own key
+  const canEdit = STATUS.key_editable || own;
   $("aiPill").className = "pill " + (on ? "on" : "off"); $("aiPill").textContent = on ? t("aiOn") : t("aiOff");
   const body = $("aiBody");
   if (STATUS.forced_offline) { body.innerHTML = `<p class="muted" style="margin:0">${t("aiForced")}</p>`; return; }
   if (on && !aiEditing) {
     body.innerHTML = `<div class="aiok"><div class="badge">${icon("check")}</div>
       <div class="grow"><b>${t("aiConnected")}</b><small>${t("aiKey")} ${esc(STATUS.key_hint)}</small></div>
-      ${STATUS.key_editable ? `<button class="ghost" id="aiChange">${t("aiChange")}</button><button class="ghost" id="aiRemove">${t("aiRemove")}</button>` : ""}</div>`;
-    if (STATUS.key_editable) {
-      $("aiChange").onclick = () => { aiEditing = true; renderAI(); $("aiKey").focus(); };
-      $("aiRemove").onclick = async () => {
-        if (!confirm(t("aiRemoveConfirm"))) return;
-        const r = await post("/api/key", { action: "remove" });
-        if (!r.error) aiUpdated(r);
-      };
-    }
+      ${canEdit ? `<button class="ghost" id="aiChange">${t("aiChange")}</button>` : ""}
+      ${STATUS.key_editable || (own && userKey) ? `<button class="ghost" id="aiRemove">${own ? t("aiRemoveMine") : t("aiRemove")}</button>` : ""}</div>`;
+    if (canEdit) $("aiChange").onclick = () => { aiEditing = true; renderAI(); $("aiKey").focus(); };
+    if ($("aiRemove")) $("aiRemove").onclick = async () => {
+      if (own) { setUserKey(""); const r = await post("/api/key", { action: "remove" }); if (!r.error) aiUpdated(r); return; }
+      if (!confirm(t("aiRemoveConfirm"))) return;
+      const r = await post("/api/key", { action: "remove" });
+      if (!r.error) aiUpdated(r);
+    };
     return;
   }
-  if (!STATUS.key_editable) { body.innerHTML = `<p class="muted" style="margin:0">${t("aiRemote")}</p>`; return; }
+  if (!canEdit) { body.innerHTML = `<p class="muted" style="margin:0">${t("aiRemote")}</p>`; return; }
   body.innerHTML = `<p style="margin:0 0 8px">${t("aiIntro")}</p><ol class="aisteps">${t("aiSteps")}</ol>
     <div class="aiform"><input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="${t("aiPlaceholder")}">
       <span style="display:flex;gap:8px"><button id="aiConnect">${t("aiConnect")}</button>${on ? `<button class="ghost" id="aiCancel">${t("aiCancel")}</button>` : ""}</span></div>
-    <div id="aiMsg"></div><p class="muted" style="margin:6px 0 0;font-size:.84rem">${t("aiPrivacy")}</p>`;
+    <div id="aiMsg"></div><p class="muted" style="margin:6px 0 0;font-size:.84rem">${t(own ? "aiPrivacyOnline" : "aiPrivacy")}</p>`;
   const connect = async () => {
     const key = $("aiKey").value.trim();
     if (!key) return $("aiKey").focus();
@@ -676,11 +684,16 @@ function renderAI() {
     const r = await post("/api/key", { key });
     $("aiConnect").disabled = false;
     if (r.error) { $("aiMsg").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
+    if (own) setUserKey(key);
     aiUpdated(r);
   };
   $("aiConnect").onclick = connect;
   $("aiKey").onkeydown = e => { if (e.key === "Enter") connect(); };
   if (on) $("aiCancel").onclick = () => { aiEditing = false; renderAI(); };
+}
+function setUserKey(k) {
+  userKey = k;
+  if (k) sessionStorage.setItem("geminiKey", k); else sessionStorage.removeItem("geminiKey");
 }
 function aiUpdated(r) {
   Object.assign(STATUS, { backend: r.backend, key_hint: r.key_hint, key_editable: r.key_editable, forced_offline: r.forced_offline });
@@ -950,7 +963,7 @@ function scrollDown() {
 }
 async function post(url, body) {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Access-Code": accessCode },
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
                                  body: JSON.stringify(body) });
     if (r.status === 401) { askAccess(true); return { error: t("accessWrong") }; }
     if (r.status === 413) return { error: t("tooBig").replace("{n}", STATUS.max_file_mb).replace("{online}", t("tooBigOnline")) };

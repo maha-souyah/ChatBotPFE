@@ -25,8 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
-from jury_core import (DIFFICULTIES, LANGS, MAX_JURY, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
-                       Settings, ai_available, check_api_key, current_key, get_backend, load_env_file, load_presentation,
+from jury_core import (DIFFICULTIES, KEY_RE, LANGS, MAX_JURY, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
+                       GeminiBackend, Settings, ai_available, check_api_key, current_key, get_backend, load_env_file, load_presentation,
                        load_report, make_jury, presentation_from_dict, question_bank_markdown, report_from_dict,
                        save_api_key)
 
@@ -105,7 +105,7 @@ def pack(session: Session) -> str:
     return _b64(z) + "." + _b64(hmac.new(STATE_SECRET, z, hashlib.sha256).digest()[:16])
 
 
-def unpack(token: str) -> Session:
+def unpack(token: str, api_key: str = "") -> Session:
     expired = ValueError("This defense has expired or the app was restarted - start a new defense.")
     try:
         data, sig = str(token).split(".")
@@ -116,7 +116,7 @@ def unpack(token: str) -> Session:
         raise expired
     d = zlib.decompressobj()
     raw = d.decompress(z, 30_000_000)
-    return Session.from_state(json.loads(raw))
+    return Session.from_state(json.loads(raw), api_key)
 
 
 def save_quietly(session: Session):
@@ -160,6 +160,12 @@ class Handler(BaseHTTPRequestHandler):
             original = q.pop("__path")[0] or "/"
             self.path = original + ("?" + urlencode(q, doseq=True) if q else "")
 
+    def _user_key(self) -> str:
+        """Online, each user can use their own Gemini key: the browser keeps it (session storage) and sends it in
+        this header with each request. It is used for that request only, never stored or logged by the server."""
+        key = self.headers.get("X-Gemini-Key", "").strip()
+        return key if KEY_RE.match(key) else ""
+
     def _allowed(self) -> bool:
         return not ACCESS_CODE or hmac.compare_digest(self.headers.get("X-Access-Code", ""), ACCESS_CODE)
 
@@ -196,16 +202,23 @@ class Handler(BaseHTTPRequestHandler):
             self._error("Unexpected server error.", 500)
 
     def _ai_status(self) -> dict:
-        key = current_key()
+        user_key = self._user_key()
+        key = user_key or current_key()
         return {"backend": "offline" if FORCE_OFFLINE or not key else "gemini", "forced_offline": FORCE_OFFLINE,
-                "key_hint": ("..." + key[-4:]) if key else "",
-                "key_editable": not ON_VERCEL and self.client_address[0] in LOCAL_CLIENTS}
+                "key_hint": ("..." + key[-4:]) if key else "", "key_source": "user" if user_key else ("server" if key else ""),
+                "key_editable": not ON_VERCEL and self.client_address[0] in LOCAL_CLIENTS,
+                "user_key_allowed": ON_VERCEL or self.client_address[0] not in LOCAL_CLIENTS}
 
     def _key(self, data: dict):
         """Saves, checks or removes the Gemini key entered in the interface. Only from the computer running the
         app: with --host 0.0.0.0, other devices of the network can use the app but not change or read the key."""
         if ON_VERCEL or self.client_address[0] not in LOCAL_CLIENTS:
-            return self._error("The AI key can only be changed on the computer running the app.", 403)
+            # online / other device: only CHECK the user's own key; the browser keeps it, the server stores nothing
+            if data.get("action") == "remove":
+                return self._json({**self._ai_status(), "backend": "offline" if not current_key() else "gemini"})
+            key = str(data.get("key", "")).strip()
+            check_api_key(key)
+            return self._json({**self._ai_status(), "backend": "gemini", "key_hint": "..." + key[-4:], "key_source": "user"})
         if data.get("action") == "remove":
             save_api_key("", ENV_FILE)
         else:
@@ -267,7 +280,9 @@ class Handler(BaseHTTPRequestHandler):
         cfg = data.get("settings", {})
         settings = parse_settings(cfg)
         offline = FORCE_OFFLINE or bool(cfg.get("confidential"))      # confidential: documents never leave the PC
-        session = Session(report, settings, OfflineBackend() if offline else get_backend(), pres)
+        user_key = self._user_key()
+        backend = OfflineBackend() if offline else (GeminiBackend(user_key) if user_key else get_backend())
+        session = Session(report, settings, backend, pres)
         a = session.analysis
         self._json({"id": session.id, "state": pack(session), "backend": session.backend.name, "language": session.lang,
                     "report": report.filename, "presentation": pres.filename if pres else None,
@@ -280,7 +295,7 @@ class Handler(BaseHTTPRequestHandler):
                     "question": question_payload(session)})
 
     def _answer(self, data: dict):
-        session = unpack(data.get("state", ""))
+        session = unpack(data.get("state", ""), self._user_key())
         if session.current is None:
             return self._error("The defense is finished.")
         seconds = max(0.0, min(3600.0, float(data.get("seconds") or 0)))
@@ -298,12 +313,12 @@ class Handler(BaseHTTPRequestHandler):
                     "done": done, "summary": session.summary() if done else None, "notices": session.notices})
 
     def _hint(self, data: dict):
-        s = unpack(data.get("state", ""))
+        s = unpack(data.get("state", ""), self._user_key())
         self._json({"points": s.current.expected_points if s.current else []})
 
     def _export(self, data: dict):
         """Debrief (Markdown), full record (JSON) or likely questions (Markdown), downloaded by the browser."""
-        s = unpack(data.get("state", ""))
+        s = unpack(data.get("state", ""), self._user_key())
         kind = data.get("kind")
         if kind == "json":
             body, name, mime = json.dumps(s.to_dict(), indent=2, ensure_ascii=False), f"defense-{s.id}.json", "application/json"
