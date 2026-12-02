@@ -202,6 +202,9 @@
   .dsec { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
 
   dialog { border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; max-width: 620px; width: 92%; box-shadow: 0 20px 50px rgba(15,23,42,.25); }
+  .warnbox { background: #fffbeb; border: 1px solid #f59e0b; border-left-width: 4px; color: #78350f; border-radius: 6px; padding: 10px 12px; font-size: .9rem; margin-bottom: 10px; }
+  .confirm { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; margin: 4px 0 6px; cursor: pointer; } .confirm input { margin-top: 4px; }
+  #fbResult a { color: var(--accent); font-weight: 600; }
   dialog::backdrop { background: rgba(15,23,42,.45); }
   dialog h2 { margin-top: 0; font-size: 1.15rem; }
   ol li { margin: 6px 0; }
@@ -347,9 +350,11 @@
 
 <dialog id="reportDlg">
   <h2 data-t="report"></h2>
+  <div class="warnbox" data-t="reportWarn"></div>
   <p class="muted" data-t="reportNote"></p>
   <div class="field"><label class="lbl" data-t="reportKind"></label><select id="fbKind"></select></div>
   <div class="field"><label class="lbl" data-t="reportMsg"></label><textarea id="fbMsg"></textarea></div>
+  <label class="confirm"><input type="checkbox" id="fbConfirm"> <span data-t="reportConfirm"></span></label>
   <p id="fbResult" class="muted"></p>
   <div class="tools"><button id="fbSend" data-t="sendReport"></button>
     <button class="ghost" id="fbClose" data-t="close"></button></div>
@@ -427,8 +432,11 @@ const T = {
     dlQuestions: "Likely questions", newDefense: "New defense",
     training: "Training tool: the grade is an indication, not an official evaluation.",
     endConfirm: "End the defense now? The remaining questions are counted as skipped.",
-    report: "Report a problem", reportNote: "Saved on this computer (feedback/feedback.jsonl) with technical details (version, browser, step). Your documents are not included.",
-    reportKind: "Type", reportMsg: "What happened? What did you expect?", sendReport: "Send", close: "Close",
+    report: "Report a problem", reportWarn: "<b>Do not include sensitive information.</b> No passwords, API keys, e-mail addresses, phone numbers, personal data or content from your report: your message becomes a <b>public issue</b> on GitHub.",
+    reportConfirm: "My message contains no sensitive information.",
+    reportNote: "Your message and technical details (version, browser, step) are saved on this computer, then a pre-filled GitHub issue opens: check it and click <b>Create</b> (a GitHub account is needed). Your documents are never included.",
+    reportOpened: "Saved as report #{id}. The GitHub issue opened in a new tab - check it and click Create.", reportOpen: "Open the GitHub issue",
+    reportKind: "Type", reportMsg: "What happened? What did you expect?", sendReport: "Continue on GitHub", close: "Close",
     kinds: { bug: "Something does not work", question: "Bad or off-topic question", grade: "Unfair grade", idea: "Suggestion" },
     reportSaved: "Thank you - saved as report #", noKey: "Offline mode", ai: "AI: Gemini",
     langs: { auto: "Automatic", fr: "French", en: "English" },
@@ -495,8 +503,11 @@ const T = {
     dlQuestions: "Questions probables", newDefense: "Nouvelle soutenance",
     training: "Outil d'entraînement : la note est indicative, ce n'est pas une évaluation officielle.",
     endConfirm: "Terminer maintenant ? Les questions restantes seront comptées comme passées.",
-    report: "Signaler un problème", reportNote: "Enregistré sur cet ordinateur (feedback/feedback.jsonl) avec des détails techniques (version, navigateur, étape). Vos documents ne sont pas inclus.",
-    reportKind: "Type", reportMsg: "Que s'est-il passé ? Qu'attendiez-vous ?", sendReport: "Envoyer", close: "Fermer",
+    report: "Signaler un problème", reportWarn: "<b>N'indiquez aucune information sensible.</b> Pas de mot de passe, clé API, adresse e-mail, numéro de téléphone, donnée personnelle ni contenu de votre rapport : votre message devient une <b>issue publique</b> sur GitHub.",
+    reportConfirm: "Mon message ne contient aucune information sensible.",
+    reportNote: "Votre message et des détails techniques (version, navigateur, étape) sont enregistrés sur cet ordinateur, puis une issue GitHub pré-remplie s'ouvre : relisez-la et cliquez sur <b>Create</b> (un compte GitHub est nécessaire). Vos documents ne sont jamais inclus.",
+    reportOpened: "Enregistré sous le n° {id}. L'issue GitHub s'est ouverte dans un nouvel onglet : relisez-la et cliquez sur Create.", reportOpen: "Ouvrir l'issue GitHub",
+    reportKind: "Type", reportMsg: "Que s'est-il passé ? Qu'attendiez-vous ?", sendReport: "Continuer sur GitHub", close: "Fermer",
     kinds: { bug: "Quelque chose ne marche pas", question: "Question mauvaise ou hors sujet", grade: "Note injuste", idea: "Suggestion" },
     reportSaved: "Merci - enregistré sous le n° ", noKey: "Mode hors ligne", ai: "IA : Gemini",
     langs: { auto: "Automatique", fr: "Français", en: "Anglais" },
@@ -871,12 +882,16 @@ function startMic() {
 function stopMic() { if (recognition) recognition.stop(); }
 
 // ---------------------------------------------------------------- report a problem
-$("reportBtn").onclick = () => { $("fbResult").textContent = ""; $("reportDlg").showModal(); };
+$("reportBtn").onclick = () => { $("fbResult").textContent = ""; $("fbConfirm").checked = false; $("fbSend").disabled = true; $("reportDlg").showModal(); };
+$("fbConfirm").onchange = () => { $("fbSend").disabled = !$("fbConfirm").checked; };
 $("fbClose").onclick = () => $("reportDlg").close();
 $("fbSend").onclick = async () => {
+  const tab = window.open("about:blank", "_blank");               // opened now, while the click still allows pop-ups
   const r = await post("/api/feedback", { kind: $("fbKind").value, message: $("fbMsg").value, session: sessionId || "", step });
-  if (r.error) { $("fbResult").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
-  $("fbResult").textContent = t("reportSaved") + r.id; $("fbMsg").value = "";
+  if (r.error) { tab?.close(); $("fbResult").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
+  if (tab) { tab.opener = null; tab.location.href = r.issue_url; }
+  $("fbResult").innerHTML = esc(t("reportOpened").replace("{id}", r.id)) + ` <a href="${esc(r.issue_url)}" target="_blank" rel="noopener">${t("reportOpen")}</a>`;
+  $("fbMsg").value = ""; $("fbConfirm").checked = false; $("fbSend").disabled = true;
 };
 
 // ---------------------------------------------------------------- helpers

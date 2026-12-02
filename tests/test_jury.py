@@ -360,6 +360,25 @@ class TestWebApp(unittest.TestCase):
         status, _ = self.call("/api/feedback", {"message": ""})
         self.assertEqual(status, 400)
 
+    def test_report_becomes_a_prefilled_github_issue(self):
+        from urllib.parse import parse_qs, urlparse
+        status, body = self.call("/api/feedback", {"kind": "bug", "message": "The timer stops\nafter the hint", "step": "defense"})
+        url = urlparse(json.loads(body)["issue_url"])
+        self.assertEqual((url.netloc, url.path), ("github.com", "/maha-souyah/ChatBotPFE/issues/new"))
+        q = parse_qs(url.query)
+        self.assertEqual(q["title"], ["[Bug] The timer stops"])
+        self.assertIn("after the hint", q["body"][0])
+        self.assertIn("| Step | defense |", q["body"][0])
+
+    def test_report_with_sensitive_information_is_refused(self):
+        for text in ("my key is AIza" + "x" * 30, "write me at someone@example.com", "call +212 6 12 34 56 78",
+                     "token ghp_" + "a" * 30):
+            status, body = self.call("/api/feedback", {"message": text})
+            self.assertEqual(status, 400, text)
+            self.assertIn("sensitive", json.loads(body)["error"])
+        status, _ = self.call("/api/feedback", {"message": "Recall 82% vs 85%, savings 120,000 vs 150.000 EUR"})
+        self.assertEqual(status, 200)                    # figures are not mistaken for phone numbers
+
 
 FAKE_KEY = "AIzaTEST_" + "x" * 30
 

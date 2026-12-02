@@ -10,7 +10,9 @@ Jury PFE AI - local web interface (Python standard library only, no framework).
 import argparse
 import base64
 import json
+import os
 import platform
+import re
 import sys
 import threading
 import time
@@ -19,7 +21,7 @@ from dataclasses import asdict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 from jury_core import (load_env_file, DIFFICULTIES, LANGS, MAX_JURY, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
                        Settings, ai_available, check_api_key, current_key, get_backend, load_presentation, save_api_key, load_report, make_jury,
@@ -35,6 +37,10 @@ FORCE_OFFLINE = False
 FEEDBACK_DIR = HERE / "feedback"
 ENV_FILE = HERE / ".env"                 # where the Gemini key entered in the interface is saved (gitignored)
 LOCAL_CLIENTS = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "maha-souyah/ChatBotPFE")      # where 'Report a problem' opens an issue
+# Refused in a report, because it becomes a public GitHub issue: API keys / tokens, e-mail addresses, phone numbers.
+SENSITIVE_RE = re.compile(r"AIza[0-9A-Za-z_\-]{20,}|gh[pousr]_[0-9A-Za-z]{20,}|github_pat_\w{20,}|sk-[0-9A-Za-z_\-]{20,}"
+                          r"|[\w.+-]+@[\w-]+\.[\w.-]+|(?:\+\d{1,3}|\b0)[ .-]?\d(?:[ .-]?\d){7,}")
 
 
 def question_payload(session: Session) -> dict | None:
@@ -220,10 +226,14 @@ class Handler(BaseHTTPRequestHandler):
                     "done": done, "summary": session.summary() if done else None, "notices": session.notices})
 
     def _feedback(self, data: dict):
-        """'Report a problem': saved locally in feedback/, with technical context but WITHOUT the documents."""
+        """'Report a problem': saved locally in feedback/, with technical context but WITHOUT the documents, and
+        turned into a pre-filled GitHub issue that the user reviews and submits with their own GitHub account."""
         text = str(data.get("message", "")).strip()
         if len(text) < 5:
             raise ValueError("Describe the problem in a few words.")
+        if SENSITIVE_RE.search(text):
+            raise ValueError("Your message seems to contain sensitive information (a key, a token, an e-mail address "
+                             "or a phone number). Remove it: the report becomes a public GitHub issue.")
         entry = {"id": uuid.uuid4().hex[:8], "time": datetime.now().isoformat(timespec="seconds"),
                  "kind": str(data.get("kind", "bug"))[:20], "message": text[:4000],
                  "session": str(data.get("session", ""))[:40], "step": str(data.get("step", ""))[:40],
@@ -239,12 +249,29 @@ class Handler(BaseHTTPRequestHandler):
         FEEDBACK_DIR.mkdir(exist_ok=True)
         with open(FEEDBACK_DIR / "feedback.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        self._json({"ok": True, "id": entry["id"], "file": "feedback/feedback.jsonl"})
+        self._json({"ok": True, "id": entry["id"], "file": "feedback/feedback.jsonl", "issue_url": issue_url(entry)})
 
     def _log_incident(self, error: Exception):
         FEEDBACK_DIR.mkdir(exist_ok=True)
         with open(FEEDBACK_DIR / "errors.log", "a", encoding="utf-8") as f:
             f.write(f"{datetime.now().isoformat(timespec='seconds')} {self.path} {error.__class__.__name__}: {error}\n")
+
+
+def issue_url(entry: dict) -> str:
+    """Pre-filled 'new issue' page of the repository: message + technical context. Never the documents, the
+    session content or the AI key."""
+    kinds = {"bug": "Bug", "question": "Bad question", "grade": "Unfair grade", "idea": "Suggestion"}
+    first_line = entry["message"].splitlines()[0][:70]
+    ctx = entry.get("context", {})
+    rows = [("App version", entry["app_version"]), ("Step", entry["step"] or "-"), ("AI backend", ctx.get("backend", entry["backend"])),
+            ("Language", ctx.get("language", "-")), ("Answers given", ctx.get("turns", "-")), ("OS", entry["os"]),
+            ("Python", entry["python"]), ("Browser", entry["browser"][:120]), ("Local report id", entry["id"])]
+    body = (f"{entry['message'][:2500]}\n\n### Technical context\n\n| | |\n|---|---|\n"
+            + "".join(f"| {k} | {str(v).replace('|', '/')} |\n" for k, v in rows)
+            + ("\n**Recent notices**\n\n" + "".join(f"- {n}\n" for n in ctx["notices"]) if ctx.get("notices") else "")
+            + "\n_Sent from the app's 'Report a problem' button. The documents are not included._\n")
+    title = f"[{kinds.get(entry['kind'], 'Report')}] {first_line}"
+    return f"https://github.com/{GITHUB_REPO}/issues/new?" + urlencode({"title": title, "body": body})
 
 
 def main():
