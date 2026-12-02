@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""
+Jury PFE AI - local web interface (Python standard library only, no framework).
+
+  python3 web_app.py                 # then open http://localhost:8000
+  python3 web_app.py --port 8080 --offline
+  python3 web_app.py --host 0.0.0.0  # reachable from other devices of the local network
+"""
+
+import argparse
+import base64
+import json
+import platform
+import sys
+import threading
+import time
+import uuid
+from dataclasses import asdict
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from jury_core import (load_env_file, DIFFICULTIES, LANGS, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
+                       Settings, ai_available, get_backend, load_presentation, load_report, make_jury,
+                       question_bank_markdown)
+
+HERE = Path(__file__).resolve().parent
+VERSION = "2.0.0"
+MAX_BODY = 60 * 1024 * 1024          # two documents of ~20 MB each, base64 included
+SESSION_TTL = 6 * 3600               # sessions are kept in memory for 6 hours
+SESSIONS: dict[str, tuple[float, Session]] = {}
+LOCK = threading.Lock()
+FORCE_OFFLINE = False
+FEEDBACK_DIR = HERE / "feedback"
+
+
+def question_payload(session: Session) -> dict | None:
+    q = session.current
+    if q is None:
+        return None
+    m = session.settings.member(q.member)
+    main_done = sum(1 for t in session.turns if not t.question.is_follow_up)
+    return {"text": q.text, "member": m.id, "member_name": m.name(session.lang), "role": m.role,
+            "temperament": m.temperament, "temperament_name": TEMPERAMENTS[m.temperament]["name"][session.lang],
+            "category": q.category, "difficulty": q.difficulty, "source": q.source, "is_follow_up": q.is_follow_up,
+            "number": main_done + (0 if q.is_follow_up else 1), "total": session.total_main}
+
+
+def parse_settings(cfg: dict) -> Settings:
+    jury_spec = [(str(j.get("role")), str(j.get("temperament"))) for j in cfg.get("jury", []) if isinstance(j, dict)]
+    if not jury_spec and cfg.get("preset") in PRESETS:
+        jury_spec = PRESETS[cfg["preset"]]
+    lang = cfg.get("language", "auto")
+    return Settings(jury=make_jury(jury_spec or None),
+                    num_questions=max(1, min(15, int(cfg.get("num_questions", 6)))),
+                    difficulty=cfg.get("difficulty") if cfg.get("difficulty") in DIFFICULTIES else "medium",
+                    follow_ups=bool(cfg.get("follow_ups", True)),
+                    language=lang if lang in LANGS else "auto",
+                    opening_pitch=bool(cfg.get("opening_pitch", False)),
+                    pitch_minutes=max(1, min(20, int(cfg.get("pitch_minutes", 5)))),
+                    answer_seconds=max(0, min(600, int(cfg.get("answer_seconds", 0)))))
+
+
+def _purge():
+    now = time.time()
+    with LOCK:
+        for sid in [k for k, (t, _) in SESSIONS.items() if now - t > SESSION_TTL]:
+            del SESSIONS[sid]
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = f"JuryPFE/{VERSION}"
+
+    # ---------------- helpers ---------------- #
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data: dict, code: int = 200):
+        self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _error(self, message: str, code: int = 400):
+        self._json({"error": message}, code)
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length", 0))
+        if length > MAX_BODY:
+            raise ValueError("Files too large (about 40 MB in total at most). Remove images or appendices.")
+        return json.loads(self.rfile.read(length) or b"{}")
+
+    def _session(self, sid: str) -> Session:
+        with LOCK:
+            if sid not in SESSIONS:
+                raise KeyError("Unknown or expired session - start a new defense.")
+            SESSIONS[sid] = (time.time(), SESSIONS[sid][1])
+            return SESSIONS[sid][1]
+
+    def log_message(self, fmt, *args):          # quieter console: only API calls
+        if "/api/" in (args[0] if args else ""):
+            super().log_message(fmt, *args)
+
+    # ---------------- routes ---------------- #
+    def do_GET(self):
+        url = urlparse(self.path)
+        try:
+            if url.path in ("/", "/index.html"):
+                return self._send(200, (HERE / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if url.path == "/api/status":
+                backend = "offline" if FORCE_OFFLINE or not ai_available() else "gemini"
+                return self._json({
+                    "version": VERSION, "backend": backend, "difficulties": DIFFICULTIES,
+                    "roles": {k: v["name"] for k, v in ROLES.items()},
+                    "temperaments": {k: {"name": v["name"], "style": {"en": v["style"], "fr": v["style_fr"]}}
+                                     for k, v in TEMPERAMENTS.items()},
+                    "presets": {k: [{"role": r, "temperament": t} for r, t in v] for k, v in PRESETS.items()}})
+            if url.path == "/api/hint":
+                s = self._session(parse_qs(url.query).get("id", [""])[0])
+                return self._json({"points": s.current.expected_points if s.current else []})
+            if url.path.startswith(("/api/export/", "/api/questions/", "/api/json/")):
+                sid = url.path.rsplit("/", 1)[-1].rsplit(".", 1)[0]
+                s = self._session(sid)
+                if url.path.startswith("/api/export/"):
+                    s.save()
+                    body, name, ctype = s.to_markdown(), f"defense-{s.id}.md", "text/markdown"
+                elif url.path.startswith("/api/json/"):
+                    body, name, ctype = json.dumps(s.to_dict(), indent=2, ensure_ascii=False), f"defense-{s.id}.json", "application/json"
+                else:
+                    body, name, ctype = question_bank_markdown(s), f"questions-{s.id}.md", "text/markdown"
+                return self._send(200, body.encode("utf-8"), ctype + "; charset=utf-8",
+                                  {"Content-Disposition": f'attachment; filename="{name}"'})
+            self._error("Not found", 404)
+        except KeyError as e:
+            self._error(str(e.args[0]), 404)
+
+    def do_POST(self):
+        try:
+            data = self._body()
+            route = {"/api/start": self._start, "/api/answer": self._answer, "/api/feedback": self._feedback}
+            if self.path not in route:
+                return self._error("Not found", 404)
+            return route[self.path](data)
+        except (ValueError, json.JSONDecodeError, base64.binascii.Error) as e:
+            self._error(str(e) or "Invalid request.")
+        except KeyError as e:
+            self._error(str(e.args[0]) if e.args else "Missing field.", 404)
+        except (RuntimeError, AIError) as e:
+            self._error(str(e), 422)
+        except Exception as e:                          # never leave the interface without an answer
+            self._log_incident(e)
+            self._error("Unexpected server error. It was logged; please use 'Report a problem'.", 500)
+
+    def _start(self, data: dict):
+        _purge()
+        rep = data.get("report") or {}
+        if not rep.get("content_b64"):
+            raise ValueError("Upload your report first.")
+        report = load_report(Path(rep.get("filename") or "report.txt").name, base64.b64decode(rep["content_b64"]))
+        pres = None
+        if (data.get("presentation") or {}).get("content_b64"):
+            p = data["presentation"]
+            pres = load_presentation(Path(p.get("filename") or "slides.pptx").name, base64.b64decode(p["content_b64"]))
+        cfg = data.get("settings", {})
+        settings = parse_settings(cfg)
+        offline = FORCE_OFFLINE or bool(cfg.get("confidential"))      # confidential: documents never leave the PC
+        session = Session(report, settings, OfflineBackend() if offline else get_backend(), pres)
+        with LOCK:
+            SESSIONS[session.id] = (time.time(), session)
+        a = session.analysis
+        self._json({"id": session.id, "backend": session.backend.name, "language": session.lang,
+                    "report": report.filename, "presentation": pres.filename if pres else None,
+                    "slides": len(pres.slides) if pres else 0, "stats": report.stats,
+                    "warnings": session.structure_warnings, "slide_warnings": session.slide_warnings,
+                    "notices": session.notices,
+                    "jury": [{"id": m.id, "name": m.name(session.lang), "role": m.role,
+                              "temperament": TEMPERAMENTS[m.temperament]["name"][session.lang]} for m in settings.jury],
+                    "analysis": {k: a.get(k, []) for k in ("summary", "contributions", "strengths", "weak_points", "slide_issues")},
+                    "question": question_payload(session)})
+
+    def _answer(self, data: dict):
+        session = self._session(data.get("id", ""))
+        if session.current is None:
+            return self._error("The defense is finished.")
+        seconds = max(0.0, min(3600.0, float(data.get("seconds") or 0)))
+        answer = "" if data.get("action") == "skip" else str(data.get("answer", ""))[:8000]
+        if data.get("action") == "end":                  # stop early: skip the remaining questions
+            while session.current is not None:
+                session.skip()
+            ev = None
+        else:
+            ev = session.answer(answer, seconds)
+        done = session.current is None
+        if done:
+            session.save()
+        self._json({"evaluation": asdict(ev) if ev else None, "question": question_payload(session),
+                    "done": done, "summary": session.summary() if done else None, "notices": session.notices})
+
+    def _feedback(self, data: dict):
+        """'Report a problem': saved locally in feedback/, with technical context but WITHOUT the documents."""
+        text = str(data.get("message", "")).strip()
+        if len(text) < 5:
+            raise ValueError("Describe the problem in a few words.")
+        entry = {"id": uuid.uuid4().hex[:8], "time": datetime.now().isoformat(timespec="seconds"),
+                 "kind": str(data.get("kind", "bug"))[:20], "message": text[:4000],
+                 "session": str(data.get("session", ""))[:40], "step": str(data.get("step", ""))[:40],
+                 "browser": self.headers.get("User-Agent", "")[:200], "app_version": VERSION,
+                 "python": platform.python_version(), "os": platform.platform(terse=True),
+                 "backend": "offline" if FORCE_OFFLINE or not ai_available() else "gemini"}
+        sid = entry["session"]
+        with LOCK:
+            if sid in SESSIONS:
+                s = SESSIONS[sid][1]
+                entry["context"] = {"backend": s.backend.name, "language": s.lang, "turns": len(s.turns),
+                                    "notices": s.notices[-5:]}
+        FEEDBACK_DIR.mkdir(exist_ok=True)
+        with open(FEEDBACK_DIR / "feedback.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        self._json({"ok": True, "id": entry["id"], "file": "feedback/feedback.jsonl"})
+
+    def _log_incident(self, error: Exception):
+        FEEDBACK_DIR.mkdir(exist_ok=True)
+        with open(FEEDBACK_DIR / "errors.log", "a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat(timespec='seconds')} {self.path} {error.__class__.__name__}: {error}\n")
+
+
+def main():
+    global FORCE_OFFLINE
+    ap = argparse.ArgumentParser(description="Jury PFE AI - web interface")
+    ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to open it to the local network")
+    ap.add_argument("--offline", action="store_true", help="no AI: template questions and keyword scoring")
+    load_env_file()
+    args = ap.parse_args()
+    FORCE_OFFLINE = args.offline
+    backend = "offline" if FORCE_OFFLINE or not ai_available() else "gemini"
+    try:
+        server = ThreadingHTTPServer((args.host, args.port), Handler)
+    except OSError:
+        sys.exit(f"Port {args.port} is already used. Try: python3 web_app.py --port {args.port + 1}")
+    print(f"Jury PFE AI {VERSION} running on http://localhost:{args.port}  (AI: {backend})  - Ctrl+C to stop")
+    if backend == "offline" and not FORCE_OFFLINE:
+        print("No GEMINI_API_KEY found: offline mode. Get a free key at https://aistudio.google.com/apikey")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopped.")
+
+
+if __name__ == "__main__":
+    main()

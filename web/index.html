@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jury PFE AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%231f3a5f%22/%3E%3Ctext x=%2216%22 y=%2222%22 font-size=%2216%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22Arial%22%3EJ%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #dcdcd8;
+    --accent: #1f3a5f; --soft: #eef1f5; --bad: #a33a2b; --good: #2f6b3f; --warn: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card);
+           display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .badge { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); }
+  .badge.ai { border-color: var(--good); color: var(--good); }
+  main { max-width: 1150px; margin: 0 auto; padding: 20px 16px 80px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input[type=number], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+         border-radius: 8px; font: inherit; background: #fff; color: var(--ink); }
+  textarea { min-height: 110px; resize: vertical; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 700px) { .two { grid-template-columns: 1fr; } }
+  .check { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); margin: 8px 0; font-size: 14px; }
+  .check input { margin-top: 4px; }
+  .check small { color: var(--muted); display: block; }
+  button { font: inherit; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent);
+           background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: #fff; color: var(--accent); }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+  button:disabled { opacity: .5; cursor: default; }
+  .drop { border: 1.5px dashed var(--line); border-radius: 10px; padding: 20px; text-align: center; color: var(--muted);
+          cursor: pointer; min-height: 96px; display: grid; place-items: center; }
+  .drop.over { border-color: var(--accent); background: var(--soft); }
+  .drop.has { border-style: solid; color: var(--ink); }
+  .drop b { display: block; color: var(--ink); }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .presets button.on { background: var(--accent); color: #fff; }
+  .member { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin: 6px 0; }
+  .member .desc { grid-column: 1 / -1; font-size: 12px; color: var(--muted); margin-top: -2px; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+  ul { margin: 4px 0; padding-left: 18px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .bench { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .seat { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; background: #fff; }
+  .seat small { display: block; color: var(--muted); font-size: 11px; }
+  .seat.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--soft); }
+  .msg { margin: 14px 0; }
+  .who { font-size: 12px; font-weight: 600; color: var(--accent); margin-bottom: 4px; }
+  .who small { font-weight: 400; color: var(--muted); }
+  .bubble { padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--soft); white-space: pre-wrap; }
+  .me { text-align: right; } .me .bubble { display: inline-block; text-align: left; background: #fff; max-width: 85%; }
+  .reaction { font-style: italic; color: var(--accent); margin: 6px 0; }
+  .eval { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin: 6px 0 18px; background: #fff; }
+  .grade { font-size: 22px; font-weight: 700; }
+  .bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 14px; margin: 8px 0; }
+  .bar { font-size: 12px; color: var(--muted); }
+  .bar div { height: 6px; background: var(--soft); border-radius: 4px; margin-top: 3px; }
+  .bar div i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+  details summary { cursor: pointer; color: var(--accent); font-size: 13px; margin-top: 6px; }
+  .tools { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .timer { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+  .timer.over { color: var(--bad); font-weight: 600; }
+  .notice { font-size: 13px; color: var(--bad); }
+  .warn li { color: var(--warn); }
+  .hidden { display: none !important; }
+  .spinner { color: var(--muted); font-style: italic; }
+  .error { color: var(--bad); font-size: 14px; }
+  .tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; align-items: start; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; }
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; max-width: 620px; width: 92%; }
+  dialog::backdrop { background: rgba(0,0,0,.3); }
+  #reportBtn { position: fixed; right: 18px; bottom: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+  ol li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jury PFE AI</h1>
+  <span class="sub" data-t="tagline"></span>
+  <div class="right">
+    <span class="badge" id="backend">...</span>
+    <select id="uiLang" style="width:auto;padding:4px 8px" aria-label="Interface language">
+      <option value="en">English</option><option value="fr">Français</option></select>
+    <button class="ghost small" id="helpBtn" data-t="help"></button>
+  </div>
+</header>
+<main>
+
+  <!-- STEP 1: setup -->
+  <section class="card" id="setup">
+    <h2 data-t="step1"></h2>
+    <div class="two">
+      <div><div class="drop" id="dropReport" tabindex="0"></div>
+        <input type="file" id="fileReport" accept=".pdf,.docx,.md,.txt" class="hidden"></div>
+      <div><div class="drop" id="dropSlides" tabindex="0"></div>
+        <input type="file" id="fileSlides" accept=".pptx,.pdf" class="hidden"></div>
+    </div>
+    <p class="muted" data-t="langNote"></p>
+
+    <h3 data-t="jury"></h3>
+    <div class="presets" id="presets"></div>
+    <div id="members"></div>
+    <button class="ghost small" id="addMember" data-t="addMember"></button>
+
+    <h3 data-t="options"></h3>
+    <div class="row">
+      <div><label data-t="numQ"></label><input type="number" id="num" value="6" min="1" max="15"></div>
+      <div><label data-t="difficulty"></label><select id="difficulty"></select></div>
+      <div><label data-t="language"></label><select id="language"></select></div>
+      <div><label data-t="answerTime"></label><select id="answerSeconds"></select></div>
+    </div>
+    <label class="check"><input type="checkbox" id="followups" checked><span data-t="followups"></span></label>
+    <label class="check"><input type="checkbox" id="pitch"><span data-t="pitch"></span></label>
+    <label class="check"><input type="checkbox" id="confidential"><span data-t="confidential"></span></label>
+    <div class="tools"><button id="start" disabled data-t="start"></button><span class="muted" id="startMsg"></span></div>
+  </section>
+
+  <!-- STEP 2: defense -->
+  <div class="layout hidden" id="defense">
+    <aside>
+      <section class="card">
+        <h2 id="repTitle"></h2>
+        <div class="muted" id="repStats"></div>
+        <h3 data-t="understood"></h3><div id="summary"></div>
+        <div><h3 data-t="strengths"></h3><ul id="strengths"></ul></div>
+        <div><h3 data-t="weak"></h3><ul id="weak"></ul></div>
+        <div><h3 data-t="slideIssues"></h3><ul id="slideIssues"></ul></div>
+        <div><h3 data-t="structure"></h3><ul id="warnings" class="warn"></ul></div>
+        <div><h3 data-t="slidesCheck"></h3><ul id="slideWarnings" class="warn"></ul></div>
+        <div id="notices" class="notice"></div>
+      </section>
+    </aside>
+    <section class="card">
+      <h2 data-t="step2"></h2>
+      <div class="bench" id="bench"></div>
+      <div id="chat" aria-live="polite"></div>
+      <div id="answerBox">
+        <textarea id="answer"></textarea>
+        <div class="tools">
+          <button id="send" data-t="send"></button>
+          <button class="ghost" id="mic" data-t="speak"></button>
+          <button class="ghost" id="hint" data-t="hint"></button>
+          <button class="ghost" id="skip" data-t="skip"></button>
+          <button class="ghost" id="end" data-t="end"></button>
+          <label class="muted" style="margin:0"><input type="checkbox" id="tts"> <span data-t="tts"></span></label>
+          <span class="timer" id="timer">0:00</span>
+        </div>
+        <div class="muted" data-t="shortcut" style="margin-top:4px"></div>
+      </div>
+      <div id="debrief" class="hidden"></div>
+    </section>
+  </div>
+</main>
+
+<button class="ghost" id="reportBtn" data-t="report"></button>
+
+<dialog id="reportDlg">
+  <h2 data-t="report"></h2>
+  <p class="muted" data-t="reportNote"></p>
+  <label data-t="reportKind"></label>
+  <select id="fbKind"></select>
+  <label data-t="reportMsg"></label>
+  <textarea id="fbMsg"></textarea>
+  <p id="fbResult" class="muted"></p>
+  <div class="tools"><button id="fbSend" data-t="sendReport"></button>
+    <button class="ghost" id="fbClose" data-t="close"></button></div>
+</dialog>
+
+<dialog id="helpDlg">
+  <h2 data-t="help"></h2>
+  <div id="helpBody"></div>
+  <div class="tools"><button class="ghost" onclick="helpDlg.close()" data-t="close"></button></div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+// ---------------------------------------------------------------- texts (English / French)
+const T = {
+  en: {
+    tagline: "Rehearse your final-year project defense with an AI jury",
+    help: "How to use", step1: "1. Your documents and your jury",
+    dropReport: "<b>Report (required)</b>Click or drop: PDF, DOCX, MD, TXT",
+    dropSlides: "<b>Presentation (optional)</b>Click or drop: PPTX or PDF",
+    langNote: "The jury speaks the language of your documents (French or English), unless you choose it below.",
+    jury: "Jury", addMember: "+ Add a jury member", options: "Options",
+    numQ: "Number of questions", difficulty: "Difficulty", language: "Language", answerTime: "Time per answer",
+    followups: "Follow-up questions <small>The jury digs deeper when an answer is incomplete or vague.</small>",
+    pitch: "Start with my presentation pitch <small>First question: \"present your project in 5 minutes\".</small>",
+    confidential: "Confidential mode <small>No AI: the documents never leave this computer (template questions, approximate scoring).</small>",
+    start: "Start the defense", reading: "The jury is reading your documents... (up to a minute)",
+    understood: "What the jury understood", strengths: "Strengths", weak: "Weak points the jury may attack",
+    slideIssues: "Slides / report inconsistencies", structure: "Report check", slidesCheck: "Slides check",
+    step2: "2. The defense", send: "Send answer", speak: "Speak", stop: "Stop", hint: "Hint", skip: "Skip",
+    end: "End the defense", tts: "Read questions aloud", shortcut: "Ctrl/Cmd + Enter sends the answer.",
+    placeholder: "Answer as you would in front of the jury...", followup: "follow-up", question: "question",
+    evaluating: "The jury is deliberating...", skipped: "skipped", you: "You",
+    aiEval: "AI evaluation", offlineEval: "offline keyword scoring", guardEval: "not evaluated",
+    tooLong: "too long for an oral answer", missing: "Missing", stronger: "Show a stronger answer",
+    hintText: "Hint - a good answer mentions", debrief: "Debrief", answered: "answered", skippedN: "skipped",
+    criterion: "Criterion", topic: "Topic", member: "Jury member", average: "Average", weakest: "Weakest topic",
+    avgTime: "Average time per answer", overTime: "answers over the time limit",
+    prepare: "Prepare before the real defense", dlReport: "Download the debrief", dlJson: "Download JSON",
+    dlQuestions: "Download the question list", newDefense: "New defense",
+    training: "Training tool: the grade is an indication, not an official evaluation.",
+    endConfirm: "End the defense now? The remaining questions are counted as skipped.",
+    report: "Report a problem", reportNote: "Your message is saved on this computer (feedback/feedback.jsonl) with technical details (version, browser, step). Your documents are not included.",
+    reportKind: "Type", reportMsg: "What happened? What did you expect?", sendReport: "Send", close: "Close",
+    kinds: { bug: "Something does not work", question: "Bad or off-topic question", grade: "Unfair grade", idea: "Suggestion" },
+    reportSaved: "Thank you - saved as report #", noKey: "Offline mode (no Gemini key)", ai: "AI: Gemini",
+    langs: { auto: "Automatic (from the documents)", fr: "French", en: "English" },
+    diffs: { easy: "Easy (factual)", medium: "Medium (justification)", hard: "Hard (critical)" },
+    times: { 0: "No limit", 60: "1 min", 120: "2 min", 180: "3 min" },
+    presetNames: { classic: "Classic jury", kind: "Benevolent jury", tough: "Tough jury" },
+    remove: "Remove", words: "words", pages: "pages", sections: "sections", slides: "slides", unreachable: "Cannot reach the server",
+    helpHtml: `<ol>
+      <li>Start the app (<code>./start.sh</code> or <code>start.bat</code>) and open <code>http://localhost:8000</code>.</li>
+      <li>Drop your <b>report</b> (required) and your <b>slides</b> (optional, PPTX or PDF).</li>
+      <li>Choose a jury: a ready-made jury or your own members (role + temperament).</li>
+      <li>Start, then answer each question by typing or with <b>Speak</b> (Chrome, Edge, Safari).</li>
+      <li>Read the reaction, the grade and the stronger answer. Use <b>Hint</b> if you are stuck.</li>
+      <li>At the end, download the debrief and the list of likely questions.</li></ol>
+      <p><b>To test quickly:</b> use <code>samples/sample_report.pdf</code> and <code>samples/sample_presentation.pptx</code>.
+      The slides contain two figures that differ from the report on purpose: the app should flag them.</p>
+      <p>Without a Gemini key the app works offline (template questions). Problem? Use <b>Report a problem</b>.</p>`,
+  },
+  fr: {
+    tagline: "Répétez votre soutenance de PFE devant un jury IA",
+    help: "Mode d'emploi", step1: "1. Vos documents et votre jury",
+    dropReport: "<b>Rapport (obligatoire)</b>Cliquez ou déposez : PDF, DOCX, MD, TXT",
+    dropSlides: "<b>Présentation (facultative)</b>Cliquez ou déposez : PPTX ou PDF",
+    langNote: "Le jury parle la langue de vos documents (français ou anglais), sauf si vous la choisissez ci-dessous.",
+    jury: "Jury", addMember: "+ Ajouter un membre", options: "Options",
+    numQ: "Nombre de questions", difficulty: "Difficulté", language: "Langue", answerTime: "Temps par réponse",
+    followups: "Relances <small>Le jury creuse quand une réponse est incomplète ou vague.</small>",
+    pitch: "Commencer par mon exposé <small>Première question : « présentez votre projet en 5 minutes ».</small>",
+    confidential: "Mode confidentiel <small>Sans IA : les documents ne quittent jamais cet ordinateur (questions types, notation approximative).</small>",
+    start: "Commencer la soutenance", reading: "Le jury lit vos documents... (jusqu'à une minute)",
+    understood: "Ce que le jury a compris", strengths: "Points forts", weak: "Points faibles que le jury peut attaquer",
+    slideIssues: "Incohérences slides / rapport", structure: "Vérification du rapport", slidesCheck: "Vérification des slides",
+    step2: "2. La soutenance", send: "Envoyer", speak: "Parler", stop: "Arrêter", hint: "Indice", skip: "Passer",
+    end: "Terminer", tts: "Lire les questions à voix haute", shortcut: "Ctrl/Cmd + Entrée envoie la réponse.",
+    placeholder: "Répondez comme devant le jury...", followup: "relance", question: "question",
+    evaluating: "Le jury délibère...", skipped: "passée", you: "Vous",
+    aiEval: "évaluation IA", offlineEval: "notation hors ligne par mots-clés", guardEval: "non évaluée",
+    tooLong: "trop long pour une réponse orale", missing: "Manque", stronger: "Voir une réponse plus solide",
+    hintText: "Indice - une bonne réponse cite", debrief: "Bilan", answered: "réponses", skippedN: "passées",
+    criterion: "Critère", topic: "Thème", member: "Membre du jury", average: "Moyenne", weakest: "Thème le plus faible",
+    avgTime: "Temps moyen par réponse", overTime: "réponses hors temps",
+    prepare: "À préparer avant la vraie soutenance", dlReport: "Télécharger le bilan", dlJson: "Télécharger le JSON",
+    dlQuestions: "Télécharger la liste des questions", newDefense: "Nouvelle soutenance",
+    training: "Outil d'entraînement : la note est indicative, ce n'est pas une évaluation officielle.",
+    endConfirm: "Terminer maintenant ? Les questions restantes seront comptées comme passées.",
+    report: "Signaler un problème", reportNote: "Votre message est enregistré sur cet ordinateur (feedback/feedback.jsonl) avec des détails techniques (version, navigateur, étape). Vos documents ne sont pas inclus.",
+    reportKind: "Type", reportMsg: "Que s'est-il passé ? Qu'attendiez-vous ?", sendReport: "Envoyer", close: "Fermer",
+    kinds: { bug: "Quelque chose ne marche pas", question: "Question mauvaise ou hors sujet", grade: "Note injuste", idea: "Suggestion" },
+    reportSaved: "Merci - enregistré sous le n° ", noKey: "Mode hors ligne (pas de clé Gemini)", ai: "IA : Gemini",
+    langs: { auto: "Automatique (selon les documents)", fr: "Français", en: "Anglais" },
+    diffs: { easy: "Facile (factuel)", medium: "Moyen (justification)", hard: "Difficile (critique)" },
+    times: { 0: "Sans limite", 60: "1 min", 120: "2 min", 180: "3 min" },
+    presetNames: { classic: "Jury classique", kind: "Jury bienveillant", tough: "Jury difficile" },
+    remove: "Retirer", words: "mots", pages: "pages", sections: "sections", slides: "slides", unreachable: "Serveur injoignable",
+    helpHtml: `<ol>
+      <li>Lancez l'application (<code>./start.sh</code> ou <code>start.bat</code>) et ouvrez <code>http://localhost:8000</code>.</li>
+      <li>Déposez votre <b>rapport</b> (obligatoire) et vos <b>slides</b> (facultatif, PPTX ou PDF).</li>
+      <li>Choisissez un jury : un jury prêt à l'emploi ou vos propres membres (rôle + tempérament).</li>
+      <li>Commencez, puis répondez à chaque question au clavier ou avec <b>Parler</b> (Chrome, Edge, Safari).</li>
+      <li>Lisez la réaction, la note et la réponse plus solide. Utilisez <b>Indice</b> si vous bloquez.</li>
+      <li>À la fin, téléchargez le bilan et la liste des questions probables.</li></ol>
+      <p><b>Pour tester vite :</b> utilisez <code>samples/sample_report.pdf</code> et <code>samples/sample_presentation.pptx</code>.
+      Les slides contiennent volontairement deux chiffres différents du rapport : l'application doit les signaler.</p>
+      <p>Sans clé Gemini, l'application fonctionne hors ligne (questions types). Un problème ? <b>Signaler un problème</b>.</p>`,
+  },
+};
+let ui = (localStorage.getItem("uiLang") || (navigator.language || "en").slice(0, 2)) === "fr" ? "fr" : "en";
+const t = k => T[ui][k] ?? T.en[k] ?? k;
+
+let STATUS = null, sessionId = null, sessionLang = "en", files = { report: null, presentation: null };
+let jury = [], preset = "classic", timerStart = null, timerHandle = null, recognition = null, busy = false;
+let answerLimit = 0, step = "setup";
+
+function applyTexts() {
+  document.documentElement.lang = ui;
+  $("uiLang").value = ui;
+  document.querySelectorAll("[data-t]").forEach(el => { el.innerHTML = t(el.dataset.t); });
+  if (!files.report) $("dropReport").innerHTML = t("dropReport");
+  if (!files.presentation) $("dropSlides").innerHTML = t("dropSlides");
+  $("answer").placeholder = t("placeholder");
+  fillSelect("language", t("langs")); fillSelect("difficulty", t("diffs"), "medium");
+  fillSelect("answerSeconds", t("times"), "0"); fillSelect("fbKind", t("kinds"));
+  $("helpBody").innerHTML = t("helpHtml");
+  if (STATUS) { renderPresets(); renderMembers(); setBackend(); }
+}
+function fillSelect(id, options, def) {
+  const cur = $(id).value || def;
+  $(id).innerHTML = Object.entries(options).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("");
+  if (cur !== undefined && cur !== "") $(id).value = cur;
+}
+$("uiLang").onchange = e => { ui = e.target.value; localStorage.setItem("uiLang", ui); applyTexts(); };
+$("helpBtn").onclick = () => $("helpDlg").showModal();
+
+// ---------------------------------------------------------------- setup
+function setBackend() {
+  $("backend").textContent = STATUS.backend === "gemini" ? t("ai") : t("noKey");
+  $("backend").classList.toggle("ai", STATUS.backend === "gemini");
+}
+fetch("/api/status").then(r => r.json()).then(s => {
+  STATUS = s;
+  jury = s.presets.classic.map(m => ({ ...m }));
+  applyTexts();
+}).catch(() => { $("backend").textContent = t("unreachable"); });
+
+function renderPresets() {
+  $("presets").innerHTML = Object.keys(STATUS.presets).map(k =>
+    `<button class="ghost small ${preset === k ? "on" : ""}" data-p="${k}">${esc(t("presetNames")[k])}</button>`).join("");
+  $("presets").querySelectorAll("button").forEach(b => b.onclick = () => {
+    preset = b.dataset.p; jury = STATUS.presets[preset].map(m => ({ ...m })); renderPresets(); renderMembers();
+  });
+}
+function renderMembers() {
+  const roleOpts = r => Object.entries(STATUS.roles).map(([k, v]) => `<option value="${k}" ${k === r ? "selected" : ""}>${esc(v[ui])}</option>`).join("");
+  const tempOpts = x => Object.entries(STATUS.temperaments).map(([k, v]) => `<option value="${k}" ${k === x ? "selected" : ""}>${esc(v.name[ui])}</option>`).join("");
+  $("members").innerHTML = jury.map((m, i) => `<div class="member">
+      <select data-i="${i}" data-f="role" aria-label="role">${roleOpts(m.role)}</select>
+      <select data-i="${i}" data-f="temperament" aria-label="temperament">${tempOpts(m.temperament)}</select>
+      <button class="ghost small" data-rm="${i}" ${jury.length < 2 ? "disabled" : ""}>${t("remove")}</button>
+      <div class="desc">${esc(STATUS.temperaments[m.temperament].style[ui])}</div></div>`).join("");
+  $("members").querySelectorAll("select").forEach(s => s.onchange = () => {
+    jury[s.dataset.i][s.dataset.f] = s.value; preset = null; renderPresets(); renderMembers();
+  });
+  $("members").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => {
+    jury.splice(+b.dataset.rm, 1); preset = null; renderPresets(); renderMembers();
+  });
+  $("addMember").disabled = jury.length >= 4;
+}
+$("addMember").onclick = () => { jury.push({ role: "examiner", temperament: "neutral" }); preset = null; renderPresets(); renderMembers(); };
+
+function setupDrop(zone, input, kind, exts) {
+  zone.onclick = () => input.click();
+  zone.onkeydown = e => { if (e.key === "Enter" || e.key === " ") input.click(); };
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add("over"); };
+  zone.ondragleave = () => zone.classList.remove("over");
+  zone.ondrop = e => { e.preventDefault(); zone.classList.remove("over"); if (e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0], zone, kind, exts); };
+  input.onchange = e => e.target.files[0] && readFile(e.target.files[0], zone, kind, exts);
+}
+function readFile(f, zone, kind, exts) {
+  const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
+  if (!exts.includes(ext)) { zone.innerHTML = `<span class="error">${esc(f.name)}: ${exts.join(", ")}</span>`; return; }
+  if (f.size > 25 * 1024 * 1024) { zone.innerHTML = `<span class="error">${esc(f.name)}: max 25 MB</span>`; return; }
+  const reader = new FileReader();
+  reader.onload = () => {
+    files[kind] = { filename: f.name, content_b64: reader.result.split(",")[1] };
+    zone.innerHTML = `<span><b>${esc(f.name)}</b>${Math.round(f.size / 1024)} KB</span>`;
+    zone.classList.add("has");
+    $("start").disabled = !files.report;
+  };
+  reader.readAsDataURL(f);
+}
+setupDrop($("dropReport"), $("fileReport"), "report", [".pdf", ".docx", ".md", ".txt"]);
+setupDrop($("dropSlides"), $("fileSlides"), "presentation", [".pptx", ".pdf"]);
+
+$("start").onclick = async () => {
+  $("start").disabled = true;
+  $("startMsg").innerHTML = `<span class="spinner">${t("reading")}</span>`;
+  answerLimit = +$("answerSeconds").value;
+  const res = await post("/api/start", { report: files.report, presentation: files.presentation, settings: {
+    jury, num_questions: +$("num").value, difficulty: $("difficulty").value, language: $("language").value,
+    follow_ups: $("followups").checked, opening_pitch: $("pitch").checked, answer_seconds: answerLimit,
+    confidential: $("confidential").checked } });
+  $("start").disabled = false;
+  if (res.error) { $("startMsg").innerHTML = `<span class="error">${esc(res.error)}</span>`; return; }
+  $("startMsg").textContent = "";
+  sessionId = res.id; sessionLang = res.language; step = "defense";
+  if (ui !== sessionLang) { ui = sessionLang; applyTexts(); }       // the interface follows the documents' language
+  $("setup").classList.add("hidden"); $("defense").classList.remove("hidden");
+  $("repTitle").textContent = res.report + (res.presentation ? " + " + res.presentation : "");
+  $("repStats").textContent = `${res.stats.words} ${t("words")} · ~${res.stats.estimated_pages} ${t("pages")} · `
+    + `${res.stats.sections} ${t("sections")}` + (res.slides ? ` · ${res.slides} ${t("slides")}` : "")
+    + ` · ${res.backend} · ${res.language.toUpperCase()}`;
+  $("summary").textContent = res.analysis.summary;
+  fillList("strengths", res.analysis.strengths); fillList("weak", res.analysis.weak_points);
+  fillList("slideIssues", res.analysis.slide_issues); fillList("warnings", res.warnings);
+  fillList("slideWarnings", res.slide_warnings);
+  $("bench").innerHTML = res.jury.map(m => `<div class="seat" id="seat-${m.id}">${esc(m.name)}<small>${esc(m.temperament)}</small></div>`).join("");
+  showNotices(res.notices);
+  askQuestion(res.question);
+};
+
+function fillList(id, items) {
+  $(id).innerHTML = (items || []).map(x => `<li>${esc(x)}</li>`).join("");
+  $(id).parentElement.classList.toggle("hidden", !(items || []).length);
+}
+function showNotices(n) { $("notices").innerHTML = (n || []).map(esc).join("<br>"); }
+
+// ---------------------------------------------------------------- defense
+function askQuestion(q) {
+  if (!q) return;
+  document.querySelectorAll(".seat").forEach(s => s.classList.toggle("on", s.id === "seat-" + q.member));
+  const label = q.is_follow_up ? t("followup") : `${t("question")} ${q.number}/${q.total}`;
+  $("chat").insertAdjacentHTML("beforeend", `<div class="msg"><div class="who">${esc(q.member_name)}
+    <small>(${esc(q.temperament_name)}) · ${label} · ${q.category.replaceAll("_", " ")} · ${q.difficulty}</small></div>
+    <div class="bubble">${esc(q.text)}</div></div>`);
+  $("answer").value = ""; $("answer").focus();
+  startTimer();
+  speak(q.text);
+  scrollDown();
+}
+function speak(text) {
+  if (!$("tts").checked || !("speechSynthesis" in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = sessionLang === "fr" ? "fr-FR" : "en-US";
+  speechSynthesis.speak(u);
+}
+
+async function sendAnswer(action) {
+  if (busy) return;
+  const text = $("answer").value.trim();
+  if (action === "answer" && !text) { $("answer").focus(); return; }
+  if (action === "end" && !confirm(t("endConfirm"))) return;
+  busy = true; stopMic(); setButtons(false);
+  const seconds = stopTimer();
+  if (action === "answer") {
+    $("chat").insertAdjacentHTML("beforeend", `<div class="msg me"><div class="who">${t("you")} <small>· ${fmt(seconds)}</small></div>
+      <div class="bubble">${esc(text)}</div></div>`);
+  } else if (action === "skip") {
+    $("chat").insertAdjacentHTML("beforeend", `<div class="msg me muted">${t("skipped")}</div>`);
+  }
+  $("chat").insertAdjacentHTML("beforeend", `<div class="spinner" id="wait">${t("evaluating")}</div>`);
+  scrollDown();
+  const res = await post("/api/answer", { id: sessionId, answer: text, action, seconds });
+  $("wait")?.remove();
+  busy = false; setButtons(true);
+  if (res.error) { showNotices([res.error]); if (action === "answer") $("answer").value = text; startTimer(); return; }
+  showNotices(res.notices);
+  if (res.evaluation) showEvaluation(res.evaluation, seconds);
+  if (res.done) showDebrief(res.summary); else askQuestion(res.question);
+}
+function setButtons(on) { ["send", "skip", "hint", "end"].forEach(id => $(id).disabled = !on); }
+
+function showEvaluation(e, seconds) {
+  if (e.reaction) {
+    $("chat").insertAdjacentHTML("beforeend", `<div class="reaction">« ${esc(e.reaction)} »</div>`);
+    speak(e.reaction);
+  }
+  const bars = Object.entries(e.scores).map(([k, v]) =>
+    `<div class="bar">${k} ${v}/5<div><i style="width:${v * 20}%"></i></div></div>`).join("");
+  const limit = answerLimit || 180;
+  const timing = seconds > limit * 1.25 ? ` · ${t("tooLong")} (${fmt(seconds)})` : "";
+  const kind = e.backend === "guard" ? t("guardEval") : e.backend === "offline" ? t("offlineEval") : `${t("aiEval")} · ${e.backend}`;
+  $("chat").insertAdjacentHTML("beforeend", `<div class="eval">
+    <span class="grade">${e.grade}/20</span> <span class="muted">${esc(kind)}${timing}</span>
+    <div class="bars">${bars}</div>
+    <div>${esc(e.feedback)}</div>
+    ${e.missed_points.length ? `<div class="muted" style="margin-top:6px">${t("missing")}: ${e.missed_points.map(esc).join(" · ")}</div>` : ""}
+    ${e.model_answer ? `<details><summary>${t("stronger")}</summary><p>${esc(e.model_answer)}</p></details>` : ""}</div>`);
+}
+
+function showDebrief(s) {
+  step = "debrief";
+  stopTimer(); $("answerBox").classList.add("hidden");
+  document.querySelectorAll(".seat").forEach(x => x.classList.remove("on"));
+  const rows = (o, unit) => Object.entries(o || {}).map(([k, v]) => `<tr><td>${esc(k.replaceAll("_", " "))}</td><td>${v} / ${unit}</td></tr>`).join("");
+  $("debrief").innerHTML = `<h2>${t("debrief")}</h2>
+    <p><span class="grade">${s.grade}/20</span> <span class="muted">${s.answered} ${t("answered")}, ${s.skipped} ${t("skippedN")}
+      ${s.avg_seconds ? ` · ${t("avgTime")}: ${fmt(s.avg_seconds)}` : ""}${s.over_time ? ` · ${s.over_time} ${t("overTime")}` : ""}</span></p>
+    ${s.answered ? `<div class="tables">
+        <table><tr><th>${t("criterion")}</th><th>${t("average")}</th></tr>${rows(s.criteria, 5)}</table>
+        <table><tr><th>${t("topic")}</th><th>${t("average")}</th></tr>${rows(s.categories, 20)}</table>
+        <table><tr><th>${t("member")}</th><th>${t("average")}</th></tr>${rows(s.members, 20)}</table></div>
+      <p><b>${t("weakest")}:</b> ${esc((s.weakest_category || "").replaceAll("_", " "))}</p>` : ""}
+    ${(s.to_review || []).length ? `<h3>${t("prepare")}</h3><ul>${s.to_review.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="tools"><a href="/api/export/${sessionId}.md"><button>${t("dlReport")}</button></a>
+      <a href="/api/questions/${sessionId}.md"><button class="ghost">${t("dlQuestions")}</button></a>
+      <a href="/api/json/${sessionId}.json"><button class="ghost">${t("dlJson")}</button></a>
+      <button class="ghost" onclick="location.reload()">${t("newDefense")}</button></div>
+    <p class="muted">${t("training")}</p>`;
+  $("debrief").classList.remove("hidden");
+  scrollDown();
+}
+
+$("send").onclick = () => sendAnswer("answer");
+$("skip").onclick = () => sendAnswer("skip");
+$("end").onclick = () => sendAnswer("end");
+$("answer").onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendAnswer("answer"); };
+$("hint").onclick = async () => {
+  try {
+    const r = await fetch(`/api/hint?id=${sessionId}`).then(r => r.json());
+    if (r.error) return showNotices([r.error]);
+    $("chat").insertAdjacentHTML("beforeend", `<div class="muted msg">${t("hintText")}: ${(r.points || []).map(esc).join(" · ")}</div>`);
+    scrollDown();
+  } catch (e) { showNotices([t("unreachable")]); }
+};
+
+// ---------------------------------------------------------------- voice input (Chrome / Edge / Safari)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { $("mic").disabled = true; $("mic").title = "Speech recognition is not supported by this browser"; }
+$("mic").onclick = () => recognition ? stopMic() : startMic();
+function startMic() {
+  recognition = new SR();
+  recognition.lang = sessionLang === "fr" ? "fr-FR" : "en-US";
+  recognition.continuous = true; recognition.interimResults = true;
+  const base = $("answer").value;
+  recognition.onresult = ev => {
+    let text = "";
+    for (const r of ev.results) text += r[0].transcript;
+    $("answer").value = (base ? base + " " : "") + text;
+  };
+  recognition.onerror = ev => showNotices(["Microphone: " + ev.error]);
+  recognition.onend = () => { recognition = null; $("mic").textContent = t("speak"); };
+  recognition.start();
+  $("mic").textContent = t("stop");
+}
+function stopMic() { if (recognition) recognition.stop(); }
+
+// ---------------------------------------------------------------- report a problem
+$("reportBtn").onclick = () => { $("fbResult").textContent = ""; $("reportDlg").showModal(); };
+$("fbClose").onclick = () => $("reportDlg").close();
+$("fbSend").onclick = async () => {
+  const r = await post("/api/feedback", { kind: $("fbKind").value, message: $("fbMsg").value, session: sessionId || "", step });
+  if (r.error) { $("fbResult").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
+  $("fbResult").textContent = t("reportSaved") + r.id; $("fbMsg").value = "";
+};
+
+// ---------------------------------------------------------------- helpers
+function startTimer() {
+  timerStart = Date.now(); clearInterval(timerHandle);
+  timerHandle = setInterval(() => {
+    const s = (Date.now() - timerStart) / 1000;
+    $("timer").textContent = fmt(s) + (answerLimit ? ` / ${fmt(answerLimit)}` : "");
+    $("timer").classList.toggle("over", !!answerLimit && s > answerLimit);
+  }, 500);
+}
+function stopTimer() { clearInterval(timerHandle); return timerStart ? (Date.now() - timerStart) / 1000 : 0; }
+function fmt(s) { s = Math.round(s); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function scrollDown() { window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }); }
+async function post(url, body) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (e) { return { error: t("unreachable") + ": " + e.message }; }
+}
+applyTexts();
+</script>
+</body>
+</html>
