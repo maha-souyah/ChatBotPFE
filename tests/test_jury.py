@@ -3,6 +3,7 @@ Run: python3 -m unittest discover -s tests -v
 """
 import base64
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -293,6 +294,7 @@ class TestWebApp(unittest.TestCase):
         web_app.FORCE_OFFLINE = True
         web_app.Handler.log_message = lambda *a: None                  # quiet test output
         web_app.FEEDBACK_DIR = Path(tempfile.mkdtemp())
+        web_app.ENV_FILE = Path(tempfile.mkdtemp()) / ".env"            # never touch the real .env
         cls.web_app = web_app
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), web_app.Handler)
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
@@ -357,6 +359,82 @@ class TestWebApp(unittest.TestCase):
         self.assertIn("app_version", entry)
         status, _ = self.call("/api/feedback", {"message": ""})
         self.assertEqual(status, 400)
+
+
+FAKE_KEY = "AIzaTEST_" + "x" * 30
+
+
+class TestApiKey(unittest.TestCase):
+    """The Gemini key entered in the interface: format check, check with Google (simulated), saved in .env."""
+
+    def setUp(self):
+        self.saved = {k: os.environ.pop(k, None) for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+        self.env = Path(tempfile.mkdtemp()) / ".env"
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_check_key(self):
+        jc.check_api_key(FAKE_KEY, lambda url, key: (200, {}))
+        jc.check_api_key(FAKE_KEY, lambda url, key: (429, {}))           # valid key, quota used up
+        with self.assertRaisesRegex(jc.AIError, "refused"):
+            jc.check_api_key(FAKE_KEY, lambda url, key: (400, {}))
+        for bad in ("", "short", "with space " + "x" * 30, "x" * 30 + "\nOTHER=1"):
+            with self.assertRaisesRegex(jc.AIError, "does not look like"):
+                jc.check_api_key(bad, lambda url, key: (200, {}))
+
+    def test_save_and_remove_key(self):
+        self.env.write_text("GEMINI_MODELS=a,b\nGEMINI_API_KEY=old\n")
+        jc.save_api_key(FAKE_KEY, self.env)
+        self.assertEqual(self.env.read_text(), f"GEMINI_MODELS=a,b\nGEMINI_API_KEY={FAKE_KEY}\n")
+        self.assertEqual(os.environ["GEMINI_API_KEY"], FAKE_KEY)
+        self.assertTrue(jc.ai_available())
+        jc.save_api_key("", self.env)
+        self.assertEqual(self.env.read_text(), "GEMINI_MODELS=a,b\n")
+        self.assertFalse(jc.ai_available())
+
+    def test_key_route(self):
+        import web_app
+        web_app.ENV_FILE = self.env
+        web_app.FEEDBACK_DIR = Path(tempfile.mkdtemp())
+        web_app.Handler.log_message = lambda *a: None
+        server = ThreadingHTTPServer(("127.0.0.1", 0), web_app.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+
+        def call(path, body=None):
+            req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
+                                         headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.loads(e.read())
+        try:
+            status, data = call("/api/status")
+            self.assertEqual((data["key_hint"], data["key_editable"]), ("", True))
+            status, data = call("/api/key", {"key": "not a key"})
+            self.assertEqual(status, 422)
+            self.assertFalse(self.env.exists())
+            original = jc._http_get
+            jc._http_get = lambda url, key, timeout=20: (200, {})          # Google simulated
+            try:
+                status, data = call("/api/key", {"key": FAKE_KEY})
+            finally:
+                jc._http_get = original
+            self.assertEqual((status, data["key_hint"]), (200, "..." + FAKE_KEY[-4:]))
+            self.assertNotIn(FAKE_KEY, json.dumps(call("/api/status")[1]))   # the full key is never sent back
+            self.assertIn(FAKE_KEY, self.env.read_text())
+            status, data = call("/api/key", {"action": "remove"})
+            self.assertEqual(data["key_hint"], "")
+            self.assertNotIn(FAKE_KEY, self.env.read_text())
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

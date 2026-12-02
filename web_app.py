@@ -22,7 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from jury_core import (load_env_file, DIFFICULTIES, LANGS, MAX_JURY, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
-                       Settings, ai_available, get_backend, load_presentation, load_report, make_jury,
+                       Settings, ai_available, check_api_key, current_key, get_backend, load_presentation, save_api_key, load_report, make_jury,
                        question_bank_markdown)
 
 HERE = Path(__file__).resolve().parent
@@ -33,6 +33,8 @@ SESSIONS: dict[str, tuple[float, Session]] = {}
 LOCK = threading.Lock()
 FORCE_OFFLINE = False
 FEEDBACK_DIR = HERE / "feedback"
+ENV_FILE = HERE / ".env"                 # where the Gemini key entered in the interface is saved (gitignored)
+LOCAL_CLIENTS = ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
 
 def question_payload(session: Session) -> dict | None:
@@ -113,9 +115,7 @@ class Handler(BaseHTTPRequestHandler):
             if url.path in ("/", "/index.html"):
                 return self._send(200, (HERE / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/status":
-                backend = "offline" if FORCE_OFFLINE or not ai_available() else "gemini"
-                return self._json({
-                    "version": VERSION, "backend": backend, "difficulties": DIFFICULTIES,
+                return self._json({**self._ai_status(), "version": VERSION, "difficulties": DIFFICULTIES,
                     "roles": {k: {"name": v["name"], "focus": v["focus"]} for k, v in ROLES.items()}, "max_jury": MAX_JURY,
                     "temperaments": {k: {"name": v["name"], "style": {"en": v["style"], "fr": v["style_fr"]}}
                                      for k, v in TEMPERAMENTS.items()},
@@ -139,10 +139,28 @@ class Handler(BaseHTTPRequestHandler):
         except KeyError as e:
             self._error(str(e.args[0]), 404)
 
+    def _ai_status(self) -> dict:
+        key = current_key()
+        return {"backend": "offline" if FORCE_OFFLINE or not key else "gemini", "forced_offline": FORCE_OFFLINE,
+                "key_hint": ("..." + key[-4:]) if key else "", "key_editable": self.client_address[0] in LOCAL_CLIENTS}
+
+    def _key(self, data: dict):
+        """Saves, checks or removes the Gemini key entered in the interface. Only from the computer running the
+        app: with --host 0.0.0.0, other devices of the network can use the app but not change or read the key."""
+        if self.client_address[0] not in LOCAL_CLIENTS:
+            return self._error("The AI key can only be changed on the computer running the app.", 403)
+        if data.get("action") == "remove":
+            save_api_key("", ENV_FILE)
+        else:
+            key = str(data.get("key", "")).strip()
+            check_api_key(key)                          # raises AIError (422) with a readable message
+            save_api_key(key, ENV_FILE)
+        return self._json(self._ai_status())
+
     def do_POST(self):
         try:
             data = self._body()
-            route = {"/api/start": self._start, "/api/answer": self._answer, "/api/feedback": self._feedback}
+            route = {"/api/start": self._start, "/api/answer": self._answer, "/api/feedback": self._feedback, "/api/key": self._key}
             if self.path not in route:
                 return self._error("Not found", 404)
             return route[self.path](data)
@@ -245,7 +263,7 @@ def main():
         sys.exit(f"Port {args.port} is already used. Try: python3 web_app.py --port {args.port + 1}")
     print(f"Jury PFE AI {VERSION} running on http://localhost:{args.port}  (AI: {backend})  - Ctrl+C to stop")
     if backend == "offline" and not FORCE_OFFLINE:
-        print("No GEMINI_API_KEY found: offline mode. Get a free key at https://aistudio.google.com/apikey")
+        print("No Gemini key yet: add it in the interface (step 1), or work in offline mode.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

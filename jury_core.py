@@ -963,6 +963,56 @@ def get_backend(offline: bool = False) -> Backend:
     return GeminiBackend() if (not offline and ai_available()) else OfflineBackend()
 
 
+KEY_RE = re.compile(r"^[A-Za-z0-9_\-]{20,200}$")
+
+
+def current_key() -> str:
+    return os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")
+
+
+def _http_get(url: str, api_key: str, timeout: int = 20) -> tuple[int, dict]:
+    req = urllib.request.Request(url, headers={"x-goog-api-key": api_key})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            return res.status, json.loads(res.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, {}
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise AIError("Network error - check the internet connection.") from e
+
+
+def check_api_key(key: str, getter=None) -> None:
+    """Raises AIError if the key is malformed or refused by Gemini. Listing the models costs no quota."""
+    if not KEY_RE.match(key or ""):
+        raise AIError("This does not look like a Gemini API key (copy it again from Google AI Studio).")
+    status, _ = (getter or _http_get)(f"{GEMINI_API}/models?pageSize=1", key)
+    if status in (400, 401, 403):
+        raise AIError("Gemini refused this key. Check that you copied the whole key.")
+    if status not in (200, 429):                     # 429: the key is valid, only the quota is used up
+        raise AIError(f"Could not check the key (Gemini answered HTTP {status}). Try again later.")
+
+
+def save_api_key(key: str, path: str | Path = HERE / ".env") -> None:
+    """Writes (or removes, if key is empty) GEMINI_API_KEY in the local .env file and in the environment.
+    The .env file is in .gitignore: the key never reaches the repository."""
+    path = Path(path)
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    lines = [l for l in lines if not l.strip().startswith(("GEMINI_API_KEY", "GOOGLE_API_KEY"))]
+    if key:
+        lines.append(f"GEMINI_API_KEY={key}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)                            # readable by the user only
+    except OSError:
+        pass
+    os.environ.pop("GOOGLE_API_KEY", None)
+    if key:
+        os.environ["GEMINI_API_KEY"] = key
+    else:
+        os.environ.pop("GEMINI_API_KEY", None)
+    GeminiBackend.COOLDOWN.clear()
+
+
 def grade_from_scores(scores: dict) -> float:
     """4 criteria x 0..5 -> grade out of 20 (French grading scale)."""
     return round(float(sum(scores.get(c, 0) for c in SCORE_CRITERIA)), 1)

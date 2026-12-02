@@ -118,6 +118,17 @@
   .startbtn { width: 100%; padding: 14px; font-size: 1.05rem; margin-top: 6px; }
   #startMsg { display: block; margin-top: 8px; font-size: .84rem; }
 
+  .aiform { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 14px; }
+  .aiform input { width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }
+  .aisteps { margin: 0; padding-left: 20px; color: var(--ink2); font-size: .92rem; } .aisteps li { margin: 3px 0; }
+  .aisteps a, .ailink { color: var(--accent); font-weight: 600; }
+  .aiok { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .aiok .badge { width: 28px; height: 28px; border-radius: 50%; background: #15803d; color: #fff; display: grid; place-items: center; flex: none; }
+  .aiok .grow { flex: 1; min-width: 200px; } .aiok small { display: block; color: var(--muted); font-size: .84rem; }
+  #aiMsg { margin-top: 8px; font-size: .88rem; min-height: 1em; }
+  .pill { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: .04em; }
+  .pill.on { background: #dcfce7; color: #166534; } .pill.off { background: #fef3c7; color: #92400e; }
+
   /* ------------------------------------------------ defense */
   .room { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
   .room aside { position: sticky; top: 18px; max-height: calc(100vh - 36px); overflow: auto; }
@@ -251,6 +262,10 @@
       <!-- ============================== SETUP ============================== -->
       <div class="setup" id="setup">
         <div>
+          <section class="card" id="aiCard">
+            <div class="hd"><h2 data-t="aiTitle"></h2><span class="pill" id="aiPill"></span></div>
+            <div class="bd" id="aiBody"></div>
+          </section>
           <section class="card">
             <div class="hd"><h2 data-t="docsTitle"></h2><p data-t="langNote"></p></div>
             <div class="bd"><div class="drops">
@@ -371,11 +386,20 @@ const mono = r => `<div class="mono">${(ROLE_UI[r] || ROLE_UI.president).m[ui]}<
 const T = {
   en: {
     tagline: "Defense rehearsal", navSteps: "Session", navJury: "Your jury", navChecks: "Before you start",
-    ckReport: "Report uploaded", ckSlides: "Slides (optional)", ckJury: "{n} jury members", help: "How to use",
+    ckAI: "AI jury connected", ckReport: "Report uploaded", ckSlides: "Slides (optional)", ckJury: "{n} jury members", help: "How to use",
     stepPrep: "Preparation", stepDefense: "Defense", stepDebrief: "Debrief",
     titles: { setup: ["Prepare your defense", "Upload your documents, compose the jury and set the options."],
               defense: ["Defense in progress", "Answer as you would in front of the real jury."],
               debrief: ["Debrief", "Your results and the points to prepare before the real defense."] },
+    aiTitle: "AI connection", aiOn: "connected", aiOff: "not connected",
+    aiIntro: "The jury needs a free Gemini API key to read your documents and ask questions about your project. It takes one minute:",
+    aiSteps: '<li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and sign in with a Google account.</li><li>Click <b>Create API key</b>, then copy it.</li><li>Paste it below and click <b>Connect</b>.</li>',
+    aiPlaceholder: "Paste your Gemini API key", aiConnect: "Connect", aiChecking: "Checking the key with Google...",
+    aiPrivacy: "The key is saved only on this computer (.env file, never committed). Without a key the app works in offline mode with generic questions.",
+    aiConnected: "AI jury connected - Gemini", aiKey: "Key", aiChange: "Change key", aiRemove: "Remove", aiCancel: "Cancel",
+    aiForced: "The app was started with --offline: the AI is disabled. Restart it without --offline to use it.",
+    aiRemote: "Only the computer running the app can add the AI key. Ask its owner, or continue in offline mode.",
+    aiRemoveConfirm: "Remove the Gemini key from this computer? The app will switch to offline mode.",
     docsTitle: "Documents", juryTitle: "Jury", colMember: "Member", colFocus: "Examines", colTemp: "Temperament",
     jurySub: "Each member examines one part of your work.",
     dropReport: "Report", dropSlides: "Presentation", required: "required", optional: "optional",
@@ -430,11 +454,20 @@ const T = {
   },
   fr: {
     tagline: "Simulation de soutenance", navSteps: "Session", navJury: "Votre jury", navChecks: "Avant de commencer",
-    ckReport: "Rapport déposé", ckSlides: "Slides (facultatif)", ckJury: "{n} membres du jury", help: "Mode d'emploi",
+    ckAI: "Jury IA connecté", ckReport: "Rapport déposé", ckSlides: "Slides (facultatif)", ckJury: "{n} membres du jury", help: "Mode d'emploi",
     stepPrep: "Préparation", stepDefense: "Soutenance", stepDebrief: "Bilan",
     titles: { setup: ["Préparez votre soutenance", "Déposez vos documents, composez le jury et réglez les options."],
               defense: ["Soutenance en cours", "Répondez comme devant le vrai jury."],
               debrief: ["Bilan", "Vos résultats et les points à préparer avant la vraie soutenance."] },
+    aiTitle: "Connexion à l'IA", aiOn: "connectée", aiOff: "non connectée",
+    aiIntro: "Le jury a besoin d'une clé API Gemini gratuite pour lire vos documents et poser des questions sur votre projet. Cela prend une minute :",
+    aiSteps: '<li>Ouvrez <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> et connectez-vous avec un compte Google.</li><li>Cliquez sur <b>Create API key</b>, puis copiez la clé.</li><li>Collez-la ci-dessous et cliquez sur <b>Connecter</b>.</li>',
+    aiPlaceholder: "Collez votre clé API Gemini", aiConnect: "Connecter", aiChecking: "Vérification de la clé auprès de Google...",
+    aiPrivacy: "La clé est enregistrée uniquement sur cet ordinateur (fichier .env, jamais commité). Sans clé, l'application fonctionne hors ligne avec des questions génériques.",
+    aiConnected: "Jury IA connecté - Gemini", aiKey: "Clé", aiChange: "Changer la clé", aiRemove: "Retirer", aiCancel: "Annuler",
+    aiForced: "L'application a été lancée avec --offline : l'IA est désactivée. Relancez-la sans --offline pour l'utiliser.",
+    aiRemote: "Seul l'ordinateur qui fait tourner l'application peut ajouter la clé IA. Demandez à son propriétaire, ou continuez hors ligne.",
+    aiRemoveConfirm: "Retirer la clé Gemini de cet ordinateur ? L'application passera en mode hors ligne.",
     docsTitle: "Documents", juryTitle: "Jury", colMember: "Membre", colFocus: "Examine", colTemp: "Tempérament",
     jurySub: "Chaque membre examine une partie de votre travail.",
     dropReport: "Rapport", dropSlides: "Présentation", required: "obligatoire", optional: "facultatif",
@@ -521,7 +554,7 @@ function applyTexts() {
   $("helpBody").innerHTML = t("helpHtml");
   setStep(step);
   if (step === "setup") updateStart();
-  if (STATUS) { renderPresets(); renderMembers(); setBackend(); }
+  if (STATUS) { renderPresets(); renderMembers(); setBackend(); renderAI(); }
   renderRoster();
 }
 function fillSelect(id, options, def) {
@@ -571,6 +604,50 @@ $("addMember").onclick = () => {
   const role = ["technical", "rapporteur", "industry", "communication", "supervisor", "president"].find(r => !used.has(r)) || "technical";
   jury.push({ role, temperament: "neutral" }); preset = null; renderPresets(); renderMembers();
 };
+
+// ---------------------------------------------------------------- setup: AI key
+let aiEditing = false;
+function renderAI() {
+  const on = STATUS.backend === "gemini";
+  $("aiPill").className = "pill " + (on ? "on" : "off"); $("aiPill").textContent = on ? t("aiOn") : t("aiOff");
+  const body = $("aiBody");
+  if (STATUS.forced_offline) { body.innerHTML = `<p class="muted" style="margin:0">${t("aiForced")}</p>`; return; }
+  if (on && !aiEditing) {
+    body.innerHTML = `<div class="aiok"><div class="badge">${icon("check")}</div>
+      <div class="grow"><b>${t("aiConnected")}</b><small>${t("aiKey")} ${esc(STATUS.key_hint)}</small></div>
+      ${STATUS.key_editable ? `<button class="ghost" id="aiChange">${t("aiChange")}</button><button class="ghost" id="aiRemove">${t("aiRemove")}</button>` : ""}</div>`;
+    if (STATUS.key_editable) {
+      $("aiChange").onclick = () => { aiEditing = true; renderAI(); $("aiKey").focus(); };
+      $("aiRemove").onclick = async () => {
+        if (!confirm(t("aiRemoveConfirm"))) return;
+        const r = await post("/api/key", { action: "remove" });
+        if (!r.error) aiUpdated(r);
+      };
+    }
+    return;
+  }
+  if (!STATUS.key_editable) { body.innerHTML = `<p class="muted" style="margin:0">${t("aiRemote")}</p>`; return; }
+  body.innerHTML = `<p style="margin:0 0 8px">${t("aiIntro")}</p><ol class="aisteps">${t("aiSteps")}</ol>
+    <div class="aiform"><input type="password" id="aiKey" autocomplete="off" spellcheck="false" placeholder="${t("aiPlaceholder")}">
+      <span style="display:flex;gap:8px"><button id="aiConnect">${t("aiConnect")}</button>${on ? `<button class="ghost" id="aiCancel">${t("aiCancel")}</button>` : ""}</span></div>
+    <div id="aiMsg"></div><p class="muted" style="margin:6px 0 0;font-size:.84rem">${t("aiPrivacy")}</p>`;
+  const connect = async () => {
+    const key = $("aiKey").value.trim();
+    if (!key) return $("aiKey").focus();
+    $("aiConnect").disabled = true; $("aiMsg").innerHTML = `<span class="muted">${t("aiChecking")}</span>`;
+    const r = await post("/api/key", { key });
+    $("aiConnect").disabled = false;
+    if (r.error) { $("aiMsg").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
+    aiUpdated(r);
+  };
+  $("aiConnect").onclick = connect;
+  $("aiKey").onkeydown = e => { if (e.key === "Enter") connect(); };
+  if (on) $("aiCancel").onclick = () => { aiEditing = false; renderAI(); };
+}
+function aiUpdated(r) {
+  Object.assign(STATUS, { backend: r.backend, key_hint: r.key_hint, key_editable: r.key_editable, forced_offline: r.forced_offline });
+  aiEditing = false; setBackend(); renderAI(); renderRoster();
+}
 
 // ---------------------------------------------------------------- setup: documents
 const DROPS = { report: { zone: "dropReport", input: "fileReport", exts: [".pdf", ".docx", ".md", ".txt"], icon: "file" },
@@ -644,7 +721,7 @@ function renderRoster() {
     ? (STATUS ? jury.map((m, i) => ({ id: "s" + i, role: m.role, name: STATUS.roles[m.role].name[ui], temperament: STATUS.temperaments[m.temperament].name[ui] })) : [])
     : sessionJury;
   const ck = (ok, txt) => `<div class="ck ${ok ? "ok" : ""}"><i>${ok ? "✓" : ""}</i>${esc(txt)}</div>`;
-  $("checks").innerHTML = ck(!!files.report, t("ckReport")) + ck(!!files.presentation, t("ckSlides"))
+  $("checks").innerHTML = ck(STATUS && STATUS.backend === "gemini", t("ckAI")) + ck(!!files.report, t("ckReport")) + ck(!!files.presentation, t("ckSlides"))
     + ck(jury.length > 0, t("ckJury").replace("{n}", jury.length));
   $("roster").innerHTML = list.map(m => `<div class="rm ${m.id === lastMember && step === "defense" ? "on" : ""}" style="${roleStyle(m.role)}">
     ${mono(m.role)}<div>${esc(m.name)}<small>${esc(m.temperament)}</small></div></div>`).join("");
