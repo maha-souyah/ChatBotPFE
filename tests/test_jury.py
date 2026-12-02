@@ -489,20 +489,6 @@ class TestApiKey(unittest.TestCase):
             status, data = call("/api/key", {"action": "remove"})
             self.assertEqual(data["key_hint"], "")
             self.assertNotIn(FAKE_KEY, self.env.read_text())
-            # online (Vercel): the key is only checked, never saved; the browser sends it with each request
-            web_app.ON_VERCEL = True
-            jc._http_get = lambda url, key, timeout=20: (200, {})
-            try:
-                status, data = call("/api/key", {"key": FAKE_KEY})
-            finally:
-                jc._http_get = original
-                web_app.ON_VERCEL = False
-            self.assertEqual((status, data["backend"], data["key_source"]), (200, "gemini", "user"))
-            self.assertNotIn(FAKE_KEY, self.env.read_text())
-            req = urllib.request.Request(base + "/api/status", headers={"X-Gemini-Key": FAKE_KEY})
-            with urllib.request.urlopen(req) as r:
-                data = json.loads(r.read())
-            self.assertEqual((data["backend"], data["key_source"], data["key_hint"]), ("gemini", "user", "..." + FAKE_KEY[-4:]))
         finally:
             server.shutdown()
             server.server_close()

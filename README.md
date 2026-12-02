@@ -65,7 +65,7 @@ be downloaded from the banner).
 
    | Variable | Value |
    |---|---|
-   | `GEMINI_API_KEY` | optional: a shared Gemini key for every visitor (secret: never in the repository or the page). Without it, each visitor pastes their own key |
+   | `GEMINI_API_KEY` | your free Gemini key (secret: it never appears in the repository or in the page). Every visitor uses it, so set `ACCESS_CODE` too |
    | `ACCESS_CODE` | optional: a code to give to your testers; without it the demo is open to anyone with the link |
    | `STATE_SECRET` | optional: any long random text (signs the defense state; by default derived from the key) |
 
@@ -77,10 +77,8 @@ accept at most 4.5 MB per request):
 - each file is uploaded on its own and turned into text right away (`/api/extract`), **3 MB per file at most**;
 - the server keeps nothing between requests: the state of each defense travels with the browser, **signed** so
   that it cannot be edited (a changed grade is refused);
-- the Gemini key: each visitor can paste **their own key** in **AI connection**. It is checked with Google, kept
-  only in that browser tab (session storage, forgotten when the tab closes) and sent with each request in the
-  `X-Gemini-Key` header; the server uses it for that request and never stores or logs it. If `GEMINI_API_KEY` is
-  set on Vercel, visitors without their own key use that shared key;
+- for security, the Gemini key is set only by the person who runs the demo (Vercel environment variable): the
+  page never asks visitors for a key, and the server never accepts one from the browser;
 - the feedback file is temporary: problems are reported as **GitHub issues**;
 - files: `pyproject.toml` (`[tool.vercel] entrypoint = "web_app:Handler"`: Vercel sends every URL to the same
   request handler as the local server), `vercel.json`, `.vercelignore`.
