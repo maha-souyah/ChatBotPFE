@@ -360,6 +360,14 @@ class TestWebApp(unittest.TestCase):
         status, _ = self.call("/api/feedback", {"message": ""})
         self.assertEqual(status, 400)
 
+    def test_page_has_school_banner_and_samples_are_served(self):
+        status, body = self.call("/")
+        self.assertIn(b'data-t="schoolBanner"', body)
+        status, body = self.call("/samples/sample_report.pdf")
+        self.assertEqual((status, body[:4]), (200, b"%PDF"))
+        for bad in ("/samples/build_sample_presentation.py", "/samples/..%2Fjury_core.py", "/samples/nope.pdf"):
+            self.assertEqual(self.call(bad)[0], 404, bad)
+
     def test_report_becomes_a_prefilled_github_issue(self):
         from urllib.parse import parse_qs, urlparse
         status, body = self.call("/api/feedback", {"kind": "bug", "message": "The timer stops\nafter the hint", "step": "defense"})

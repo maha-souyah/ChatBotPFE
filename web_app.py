@@ -126,6 +126,15 @@ class Handler(BaseHTTPRequestHandler):
                     "temperaments": {k: {"name": v["name"], "style": {"en": v["style"], "fr": v["style_fr"]}}
                                      for k, v in TEMPERAMENTS.items()},
                     "presets": {k: [{"role": r, "temperament": t} for r, t in v] for k, v in PRESETS.items()}})
+            if url.path.startswith("/samples/"):              # fictional sample documents, for testers
+                name = url.path.rsplit("/", 1)[-1]
+                path = HERE / "samples" / name
+                types = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                         ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".md": "text/markdown"}
+                if path.suffix in types and path.parent == HERE / "samples" and path.is_file():
+                    return self._send(200, path.read_bytes(), types[path.suffix],
+                                      {"Content-Disposition": f'attachment; filename="{name}"'})
+                return self._error("Not found", 404)
             if url.path == "/api/hint":
                 s = self._session(parse_qs(url.query).get("id", [""])[0])
                 return self._json({"points": s.current.expected_points if s.current else []})

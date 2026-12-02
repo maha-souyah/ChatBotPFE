@@ -48,6 +48,8 @@
   .sbtn:hover { color: var(--ink); background: #e2e8f0; border-color: #94a3b8; filter: none !important; }
 
   .content { min-width: 0; display: flex; flex-direction: column; }
+  .schoolbar { background: #fef3c7; border-bottom: 1px solid #f59e0b; color: #78350f; padding: 10px 36px; font-size: .9rem; line-height: 1.45; }
+  .schoolbar b { color: #92400e; } .schoolbar a { color: #92400e; font-weight: 700; }
   .topbar { padding: 26px 36px 0; }
   .topbar h1 { margin: 0; font-size: 1.5rem; font-weight: 650; }
   .topbar p { margin: 2px 0 0; color: var(--muted); font-size: .88rem; }
@@ -227,7 +229,7 @@
   .ck.ok { color: var(--side-ink); } .ck.ok i { background: #15803d; border-color: #15803d; color: #fff; }
   .side .bottom { margin: 0 0 0 auto; flex-direction: row; border: 0; padding: 0; flex-wrap: wrap; }
     .side select, .sbtn { width: auto; }
-    .topbar, .page { padding-left: 14px; padding-right: 14px; }
+    .topbar, .page, .schoolbar { padding-left: 14px; padding-right: 14px; }
     .card > .hd { flex-wrap: wrap; } .card > .hd .right { margin-left: 0; }
     .drops, .kpis, .dgrid, .rail .bd { grid-template-columns: 1fr; } .todo { columns: 1; }
     .eval { grid-template-columns: 1fr; margin-left: 0; } .eval .sc { border-right: 0; border-bottom: 1px solid var(--line); }
@@ -260,6 +262,7 @@
   </nav>
 
   <div class="content">
+    <div class="schoolbar" role="note" data-t="schoolBanner"></div>
     <div class="topbar"><h1 id="pageTitle"></h1><p id="pageSub"></p></div>
     <div class="page">
       <!-- ============================== SETUP ============================== -->
@@ -390,6 +393,7 @@ const mono = r => `<div class="mono">${(ROLE_UI[r] || ROLE_UI.president).m[ui]}<
 // ---------------------------------------------------------------- texts (English / French)
 const T = {
   en: {
+    schoolBanner: "<b>School project.</b> This app was made for a university course project and is a demonstration only. Do not upload your real report, confidential documents or personal information: use the sample files (<a href=\"/samples/sample_report.pdf\">report</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) or a document you are happy to share.",
     tagline: "Defense rehearsal", navSteps: "Session", navJury: "Your jury", navChecks: "Before you start",
     ckAI: "AI jury connected", ckReport: "Report uploaded", ckSlides: "Slides (optional)", ckJury: "{n} jury members", help: "How to use",
     stepPrep: "Preparation", stepDefense: "Defense", stepDebrief: "Debrief",
@@ -461,6 +465,7 @@ const T = {
       <p>Without a Gemini key the app works offline (template questions).</p>`,
   },
   fr: {
+    schoolBanner: "<b>Projet scolaire.</b> Cette application a été réalisée dans le cadre d'un projet universitaire et sert uniquement de démonstration. N'y déposez pas votre vrai rapport, des documents confidentiels ou des informations personnelles : utilisez les fichiers d'exemple (<a href=\"/samples/sample_report.pdf\">rapport</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) ou un document que vous acceptez de partager.",
     tagline: "Simulation de soutenance", navSteps: "Session", navJury: "Votre jury", navChecks: "Avant de commencer",
     ckAI: "Jury IA connecté", ckReport: "Rapport déposé", ckSlides: "Slides (facultatif)", ckJury: "{n} membres du jury", help: "Mode d'emploi",
     stepPrep: "Préparation", stepDefense: "Soutenance", stepDebrief: "Bilan",
