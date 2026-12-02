@@ -363,6 +363,14 @@
     <button class="ghost" id="fbClose" data-t="close"></button></div>
 </dialog>
 
+<dialog id="accessDlg">
+  <h2 data-t="accessTitle"></h2>
+  <p class="muted" data-t="accessText"></p>
+  <div class="field"><input type="password" id="accessInput" autocomplete="off" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:6px;font:inherit"></div>
+  <p id="accessMsg" class="error"></p>
+  <div class="tools"><button id="accessBtn" data-t="accessOk"></button></div>
+</dialog>
+
 <dialog id="helpDlg">
   <h2 data-t="help"></h2>
   <div id="helpBody"></div>
@@ -393,8 +401,10 @@ const mono = r => `<div class="mono">${(ROLE_UI[r] || ROLE_UI.president).m[ui]}<
 // ---------------------------------------------------------------- texts (English / French)
 const T = {
   en: {
-    schoolBanner: "<b>School project.</b> This app was made for a university course project and is a demonstration only. Do not upload your real report, confidential documents or personal information: use the sample files (<a href=\"/samples/sample_report.pdf\">report</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) or a document you are happy to share.",
-    tagline: "Defense rehearsal", navSteps: "Session", navJury: "Your jury", navChecks: "Before you start",
+    schoolBanner: "<b>School project - demonstration only.</b> This app was made for a university course project and <b>may be unstable</b> (errors, slow answers, lost sessions). Do not upload your real report, confidential documents or personal information: use the sample files (<a href=\"/samples/sample_report.pdf\">report</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) or a document you are happy to share.",
+    tagline: "Defense rehearsal", readingFile: "Reading the file...", tooBig: "too large (max {n} MB{online})", tooBigOnline: " in the online demo - use the local version for bigger files",
+    accessTitle: "Access code", accessText: "This demo is reserved for the people who received the access code.", accessWrong: "Wrong access code.", accessOk: "Enter",
+     navSteps: "Session", navJury: "Your jury", navChecks: "Before you start",
     ckAI: "AI jury connected", ckReport: "Report uploaded", ckSlides: "Slides (optional)", ckJury: "{n} jury members", help: "How to use",
     stepPrep: "Preparation", stepDefense: "Defense", stepDebrief: "Debrief",
     titles: { setup: ["Prepare your defense", "Upload your documents, compose the jury and set the options."],
@@ -419,6 +429,7 @@ const T = {
     followups: "<b>Follow-up questions</b><small>The jury digs deeper when an answer is incomplete.</small>",
     pitch: "<b>Start with the pitch</b><small>First question: present your project in 5 minutes.</small>",
     confidential: "<b>Confidential mode</b><small>No AI: documents stay on this computer.</small>",
+    confidentialOnline: "<b>No-AI mode</b><small>Documents are never sent to Gemini (template questions).</small>",
     start: "Start the defense", needReport: "Upload your report to start.", reading: "The jury is reading your documents...",
     understood: "Summary", strengths: "Strengths", weak: "Weak points the jury may attack",
     slideIssues: "Slides / report inconsistencies", structure: "Report check", slidesCheck: "Slides check",
@@ -465,8 +476,10 @@ const T = {
       <p>Without a Gemini key the app works offline (template questions).</p>`,
   },
   fr: {
-    schoolBanner: "<b>Projet scolaire.</b> Cette application a été réalisée dans le cadre d'un projet universitaire et sert uniquement de démonstration. N'y déposez pas votre vrai rapport, des documents confidentiels ou des informations personnelles : utilisez les fichiers d'exemple (<a href=\"/samples/sample_report.pdf\">rapport</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) ou un document que vous acceptez de partager.",
-    tagline: "Simulation de soutenance", navSteps: "Session", navJury: "Votre jury", navChecks: "Avant de commencer",
+    schoolBanner: "<b>Projet scolaire - démonstration uniquement.</b> Cette application a été réalisée dans le cadre d'un projet universitaire et <b>peut être instable</b> (erreurs, réponses lentes, sessions perdues). N'y déposez pas votre vrai rapport, des documents confidentiels ou des informations personnelles : utilisez les fichiers d'exemple (<a href=\"/samples/sample_report.pdf\">rapport</a>, <a href=\"/samples/sample_presentation.pptx\">slides</a>) ou un document que vous acceptez de partager.",
+    tagline: "Simulation de soutenance", readingFile: "Lecture du fichier...", tooBig: "trop volumineux (max {n} Mo{online})", tooBigOnline: " dans la démo en ligne - utilisez la version locale pour les fichiers plus lourds",
+    accessTitle: "Code d'accès", accessText: "Cette démo est réservée aux personnes qui ont reçu le code d'accès.", accessWrong: "Code d'accès incorrect.", accessOk: "Entrer",
+     navSteps: "Session", navJury: "Votre jury", navChecks: "Avant de commencer",
     ckAI: "Jury IA connecté", ckReport: "Rapport déposé", ckSlides: "Slides (facultatif)", ckJury: "{n} membres du jury", help: "Mode d'emploi",
     stepPrep: "Préparation", stepDefense: "Soutenance", stepDebrief: "Bilan",
     titles: { setup: ["Préparez votre soutenance", "Déposez vos documents, composez le jury et réglez les options."],
@@ -491,6 +504,7 @@ const T = {
     followups: "<b>Relances</b><small>Le jury creuse quand une réponse est incomplète.</small>",
     pitch: "<b>Commencer par l'exposé</b><small>Première question : présentez votre projet en 5 minutes.</small>",
     confidential: "<b>Mode confidentiel</b><small>Sans IA : les documents restent sur cet ordinateur.</small>",
+    confidentialOnline: "<b>Mode sans IA</b><small>Les documents ne sont jamais envoyés à Gemini (questions types).</small>",
     start: "Lancer la soutenance", needReport: "Déposez votre rapport pour commencer.", reading: "Le jury lit vos documents...",
     understood: "Synthèse", strengths: "Points forts", weak: "Points faibles que le jury peut attaquer",
     slideIssues: "Incohérences slides / rapport", structure: "Vérification du rapport", slidesCheck: "Vérification des slides",
@@ -541,6 +555,7 @@ let ui = (localStorage.getItem("uiLang") || (navigator.language || "en").slice(0
 const t = k => T[ui][k] ?? T.en[k] ?? k;
 const tr = (group, k) => (t(group) || {})[k] ?? String(k).replaceAll("_", " ");
 
+let sessionState = "", sessionBackend = "", lastNotices = [], accessCode = sessionStorage.getItem("accessCode") || "";
 let STATUS = null, sessionId = null, sessionLang = "en", files = { report: null, presentation: null };
 let jury = [], preset = "classic", timerStart = null, timerHandle = null, recognition = null, busy = false;
 let answerLimit = 0, step = "setup", lastMember = null, sessionJury = [];
@@ -569,7 +584,8 @@ function applyTexts() {
   $("helpBody").innerHTML = t("helpHtml");
   setStep(step);
   if (step === "setup") updateStart();
-  if (STATUS) { renderPresets(); renderMembers(); setBackend(); renderAI(); }
+  if (STATUS) { renderPresets(); renderMembers(); setBackend(); renderAI();
+    if (STATUS.online) $("confidential").nextElementSibling.innerHTML = t("confidentialOnline"); }
   renderRoster();
 }
 function fillSelect(id, options, def) {
@@ -587,6 +603,7 @@ function setBackend() {
 }
 fetch("/api/status").then(r => r.json()).then(s => {
   STATUS = s;
+  if (s.access_required && !accessCode) setTimeout(() => askAccess(false), 0);
   jury = s.presets.classic.map(m => ({ ...m }));
   applyTexts();
 }).catch(() => { $("backend").textContent = t("unreachable"); });
@@ -679,7 +696,7 @@ function renderDrop(kind, error) {
   const tag = kind === "report" ? `<span class="tag req">${t("required")}</span>` : `<span class="tag opt">${t("optional")}</span>`;
   zone.className = "drop" + (f ? " has" : "") + (error ? " bad" : "");
   const line = error ? `<span class="error">${esc(error)}</span>`
-    : f ? `<span>${esc(f.filename)} · ${f.kb} KB</span>`
+    : f ? `<span>${esc(f.filename)} · ${f.kb} KB${f.info && f.info.words ? ` · ${f.info.words} ${t("words")}` : ""}${f.info && f.info.slides ? ` · ${f.info.slides} slides` : ""}</span>`
     : `<span class="muted">${kind === "report" ? t("dropHintReport") : t("dropHintSlides")}</span>`;
   zone.innerHTML = `<div class="ic">${icon(f ? "check" : d.icon)}</div><div style="min-width:0"><b>${title} ${tag}</b>${line}</div>`;
 }
@@ -696,10 +713,18 @@ function readFile(f, kind) {
   const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
   const reject = why => { files[kind] = null; renderDrop(kind, `${f.name}: ${why}`); updateStart(); };
   if (!DROPS[kind].exts.includes(ext)) return reject(DROPS[kind].exts.join(", "));
-  if (f.size > 25 * 1024 * 1024) return reject("max 25 MB");
+  const maxMb = (STATUS && STATUS.max_file_mb) || 25;
+  if (f.size > maxMb * 1024 * 1024)
+    return reject(t("tooBig").replace("{n}", maxMb).replace("{online}", STATUS && STATUS.online ? t("tooBigOnline") : ""));
+  files[kind] = null; updateStart();
+  $(DROPS[kind].zone).querySelector("div:last-child").insertAdjacentHTML("beforeend", `<span class="spinner" style="margin:4px 0 0">${t("readingFile")}</span>`);
   const reader = new FileReader();
-  reader.onload = () => {
-    files[kind] = { filename: f.name, content_b64: reader.result.split(",")[1], kb: Math.round(f.size / 1024) };
+  reader.onload = async () => {
+    // each file is read on the server on its own (the online version accepts at most 4.5 MB per request);
+    // only its text is kept and sent back when the defense starts
+    const r = await post("/api/extract", { kind, filename: f.name, content_b64: reader.result.split(",")[1] });
+    if (r.error) return reject(r.error);
+    files[kind] = { filename: f.name, kb: Math.round(f.size / 1024), doc: r.doc, info: r.info };
     renderDrop(kind); updateStart();
   };
   reader.readAsDataURL(f);
@@ -710,15 +735,14 @@ $("start").onclick = async () => {
   $("start").disabled = true;
   $("startMsg").innerHTML = `<span class="spinner" style="margin:0">${t("reading")}</span>`;
   answerLimit = +$("answerSeconds").value;
-  const strip = f => f && { filename: f.filename, content_b64: f.content_b64 };
-  const res = await post("/api/start", { report: strip(files.report), presentation: strip(files.presentation), settings: {
+  const res = await post("/api/start", { report: files.report.doc, presentation: files.presentation ? files.presentation.doc : null, settings: {
     jury, num_questions: +$("num").value, difficulty: $("difficulty").value, language: $("language").value,
     follow_ups: $("followups").checked, opening_pitch: $("pitch").checked, answer_seconds: answerLimit,
     confidential: $("confidential").checked } });
   $("start").disabled = false;
   if (res.error) { $("startMsg").innerHTML = `<span class="error">${esc(res.error)}</span>`; return; }
   $("startMsg").textContent = "";
-  sessionId = res.id; sessionLang = res.language; sessionJury = res.jury;
+  sessionId = res.id; sessionState = res.state; sessionBackend = res.backend; sessionLang = res.language; sessionJury = res.jury;
   step = "defense";
   if (ui !== sessionLang) ui = sessionLang;                          // the interface follows the documents' language
   applyTexts();
@@ -752,7 +776,7 @@ function fillList(id, items) {
   $(id).innerHTML = (items || []).map(x => `<li>${esc(x)}</li>`).join("");
   $(id).parentElement.classList.toggle("hidden", !(items || []).length);
 }
-function showNotices(n) { $("notices").innerHTML = (n || []).map(esc).join("<br>"); }
+function showNotices(n) { lastNotices = n || []; $("notices").innerHTML = lastNotices.map(esc).join("<br>"); }
 
 // ---------------------------------------------------------------- defense
 function askQuestion(q) {
@@ -795,7 +819,8 @@ async function sendAnswer(action) {
   }
   $("chat").insertAdjacentHTML("beforeend", `<div class="spinner" id="wait">${t("evaluating")}</div>`);
   scrollDown();
-  const res = await post("/api/answer", { id: sessionId, answer: text, action, seconds });
+  const res = await post("/api/answer", { state: sessionState, answer: text, action, seconds });
+  if (res.state) sessionState = res.state;
   $("wait")?.remove();
   busy = false; setButtons(true);
   if (res.error) { showNotices([res.error]); if (action === "answer") $("answer").value = text; startTimer(); return; }
@@ -848,11 +873,12 @@ function showDebrief(s) {
         <div class="dbox"><h4>${t("members")}</h4>${rows(s.members, 20)}</div></div>
       <p style="margin:12px 0 0"><b>${t("weakest")} :</b> ${esc(tr("cats", s.weakest_category || ""))}</p>` : ""}
     ${(s.to_review || []).length ? `<div class="dsec">${t("prepare")}</div><ul class="todo">${s.to_review.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-    <div class="tools" style="margin-top:18px"><a href="/api/export/${sessionId}.md"><button>${t("dlReport")}</button></a>
-      <a href="/api/questions/${sessionId}.md"><button class="ghost">${t("dlQuestions")}</button></a>
-      <a href="/api/json/${sessionId}.json"><button class="ghost">${t("dlJson")}</button></a>
+    <div class="tools" style="margin-top:18px"><button data-dl="md">${t("dlReport")}</button>
+      <button class="ghost" data-dl="questions">${t("dlQuestions")}</button>
+      <button class="ghost" data-dl="json">${t("dlJson")}</button>
       <button class="ghost" style="margin-left:auto" onclick="location.reload()">${t("newDefense")}</button></div>
     <p class="muted" style="font-size:.8rem">${t("training")}</p>`;
+  $("debrief").querySelectorAll("[data-dl]").forEach(b => b.onclick = () => download(b.dataset.dl));
   $("debrief").classList.remove("hidden");
   scrollDown();
 }
@@ -863,7 +889,7 @@ $("end").onclick = () => sendAnswer("end");
 $("answer").onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) sendAnswer("answer"); };
 $("hint").onclick = async () => {
   try {
-    const r = await fetch(`/api/hint?id=${sessionId}`).then(r => r.json());
+    const r = await post("/api/hint", { state: sessionState });
     if (r.error) return showNotices([r.error]);
     $("chat").insertAdjacentHTML("beforeend", `<div class="hintbox">${t("hintText")} : ${(r.points || []).map(esc).join(" · ")}</div>`);
     scrollDown();
@@ -897,7 +923,8 @@ $("fbConfirm").onchange = () => { $("fbSend").disabled = !$("fbConfirm").checked
 $("fbClose").onclick = () => $("reportDlg").close();
 $("fbSend").onclick = async () => {
   const tab = window.open("about:blank", "_blank");               // opened now, while the click still allows pop-ups
-  const r = await post("/api/feedback", { kind: $("fbKind").value, message: $("fbMsg").value, session: sessionId || "", step });
+  const r = await post("/api/feedback", { kind: $("fbKind").value, message: $("fbMsg").value, step,
+    context: sessionId ? { backend: sessionBackend, language: sessionLang, turns: $("chat").querySelectorAll(".msg.me").length, notices: lastNotices } : null });
   if (r.error) { tab?.close(); $("fbResult").innerHTML = `<span class="error">${esc(r.error)}</span>`; return; }
   if (tab) { tab.opener = null; tab.location.href = r.issue_url; }
   $("fbResult").innerHTML = esc(t("reportOpened").replace("{id}", r.id)) + ` <a href="${esc(r.issue_url)}" target="_blank" rel="noopener">${t("reportOpen")}</a>`;
@@ -923,10 +950,35 @@ function scrollDown() {
 }
 async function post(url, body) {
   try {
-    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-Access-Code": accessCode },
+                                 body: JSON.stringify(body) });
+    if (r.status === 401) { askAccess(true); return { error: t("accessWrong") }; }
+    if (r.status === 413) return { error: t("tooBig").replace("{n}", STATUS.max_file_mb).replace("{online}", t("tooBigOnline")) };
     return await r.json();
   } catch (e) { return { error: t("unreachable") + ": " + e.message }; }
 }
+async function download(kind) {
+  const r = await post("/api/export", { state: sessionState, kind });
+  if (r.error) return showNotices([r.error]);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([r.content], { type: r.mime + ";charset=utf-8" }));
+  a.download = r.filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+// ---------------------------------------------------------------- access code (online demo, optional)
+function askAccess(wrong) {
+  $("accessMsg").textContent = wrong ? t("accessWrong") : "";
+  if (!$("accessDlg").open) $("accessDlg").showModal();
+  $("accessInput").focus();
+}
+async function tryAccess() {
+  accessCode = $("accessInput").value.trim();
+  const r = await post("/api/access", {});
+  if (r.ok) { sessionStorage.setItem("accessCode", accessCode); $("accessDlg").close(); }
+}
+$("accessBtn").onclick = tryAccess;
+$("accessInput").onkeydown = e => { if (e.key === "Enter") tryAccess(); };
+$("accessDlg").oncancel = e => e.preventDefault();          // the app cannot be used without the code
 applyTexts();
 </script>
 </body>

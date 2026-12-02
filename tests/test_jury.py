@@ -319,36 +319,66 @@ class TestWebApp(unittest.TestCase):
         return {"filename": name, "content_b64": base64.b64encode((SAMPLES / name).read_bytes()).decode()}
 
     def test_full_defense_over_http(self):
+        """Same flow as the browser: each file is read on its own (/api/extract), the text is sent with /api/start,
+        then the signed state travels with every request (nothing is kept in server memory)."""
         status, body = self.call("/api/status")
         self.assertEqual(json.loads(body)["backend"], "offline")
-        status, body = self.call("/api/start", {"report": self.b64("sample_report.pdf"),
-                                                "presentation": self.b64("sample_presentation.pptx"),
+        _, rep = self.call("/api/extract", {"kind": "report", **self.b64("sample_report.pdf")})
+        _, pres = self.call("/api/extract", {"kind": "presentation", **self.b64("sample_presentation.pptx")})
+        rep, pres = json.loads(rep), json.loads(pres)
+        self.assertEqual(pres["info"]["slides"], 14)
+        self.assertGreater(rep["info"]["words"], 500)
+        status, body = self.call("/api/start", {"report": rep["doc"], "presentation": pres["doc"],
                                                 "settings": {"preset": "tough", "num_questions": 2}})
         self.assertEqual(status, 200, body)
         start = json.loads(body)
         self.assertEqual((start["slides"], start["language"]), (14, "en"))
         self.assertTrue(any("85%" in w for w in start["slide_warnings"]))
-        sid = start["id"]
-        _, body = self.call("/api/answer", {"id": sid, "answer": "We compared existing solutions with clear criteria "
-                                            "and found their limitation was late detection.", "seconds": 20})
+        state = start["state"]
+        _, body = self.call("/api/hint", {"state": state})
+        self.assertTrue(json.loads(body)["points"])
+        _, body = self.call("/api/answer", {"state": state, "answer": "We compared existing solutions with clear "
+                                            "criteria and found their limitation was late detection.", "seconds": 20})
         res = json.loads(body)
         self.assertIsNotNone(res["evaluation"])
-        _, body = self.call("/api/answer", {"id": sid, "action": "end"})
+        _, body = self.call("/api/answer", {"state": res["state"], "action": "end"})
         res = json.loads(body)
         self.assertTrue(res["done"])
-        status, body = self.call(f"/api/export/{sid}.md")
-        self.assertEqual(status, 200)
-        self.assertIn(b"Mock PFE defense", body)
+        for kind, marker in (("md", "Mock PFE defense"), ("questions", "?"), ("json", '"turns"')):
+            status, body = self.call("/api/export", {"state": res["state"], "kind": kind})
+            self.assertEqual(status, 200)
+            self.assertIn(marker, json.loads(body)["content"])
+
+    def test_state_cannot_be_edited_by_the_browser(self):
+        _, body = self.call("/api/start", {"report": self.b64("sample_report.md"), "settings": {"num_questions": 1}})
+        data, sig = json.loads(body)["state"].split(".")
+        forged = ("A" if data[0] != "A" else "B") + data[1:] + "." + sig
+        status, body = self.call("/api/answer", {"state": forged, "answer": "x"})
+        self.assertEqual(status, 400)
+        self.assertIn("expired", json.loads(body)["error"])
+
+    def test_access_code_and_vercel_path(self):
+        self.web_app.ACCESS_CODE = "demo-123"
+        try:
+            self.assertEqual(self.call("/api/feedback", {"message": "hello there"})[0], 401)
+            self.assertEqual(json.loads(self.call("/api/status")[1])["access_required"], True)
+            req = urllib.request.Request(self.base + "/api/access", data=b"{}", headers={"X-Access-Code": "demo-123"})
+            with urllib.request.urlopen(req) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            self.web_app.ACCESS_CODE = ""
+        status, body = self.call("/api/index?__path=/api/status")       # how vercel.json rewrites every URL
+        self.assertEqual((status, json.loads(body)["version"]), (200, self.web_app.VERSION))
 
     def test_errors_are_readable(self):
-        status, body = self.call("/api/start", {"report": {"filename": "r.txt",
-                                                           "content_b64": base64.b64encode(b"short").decode()}})
+        status, body = self.call("/api/extract", {"kind": "report", "filename": "r.txt",
+                                                  "content_b64": base64.b64encode(b"short").decode()})
         self.assertEqual(status, 422)
         self.assertIn("empty or unreadable", json.loads(body)["error"])
         status, body = self.call("/api/start", {})
         self.assertEqual(status, 400)
-        status, body = self.call("/api/answer", {"id": "nope", "answer": "x"})
-        self.assertEqual(status, 404)
+        status, body = self.call("/api/answer", {"state": "nope", "answer": "x"})
+        self.assertEqual(status, 400)
 
     def test_report_a_problem_is_saved_without_documents(self):
         status, body = self.call("/api/feedback", {"kind": "grade", "message": "The grade looks too low", "step": "debrief"})

@@ -421,6 +421,20 @@ def load_report(path: str | Path, data: bytes | None = None) -> Report:
     return Report(Path(path).name, text, sections, stats)
 
 
+def report_from_dict(d: dict) -> Report:
+    """Report sent back by the browser after /api/extract (online version: the files are read one at a time)."""
+    text = str(d["text"])[:2_000_000]
+    return Report(filename=Path(str(d.get("filename", "report"))).name[:200], text=text,
+                  sections=[Section(str(x["title"])[:300], str(x["text"])) for x in d.get("sections", [])][:500],
+                  stats={k: v for k, v in dict(d.get("stats", {})).items() if isinstance(v, (int, float, str))})
+
+
+def presentation_from_dict(d: dict) -> Presentation:
+    return Presentation(filename=Path(str(d.get("filename", "slides"))).name[:200],
+                        slides=[Slide(int(x["number"]), str(x["title"])[:300], str(x["text"]), str(x.get("notes", "")))
+                                for x in d.get("slides", [])][:300])
+
+
 def load_presentation(path: str | Path, data: bytes | None = None) -> Presentation:
     """Read the slides of a PPTX or PDF presentation: title, text and speaker notes of each slide."""
     path = Path(path)
@@ -1209,6 +1223,36 @@ class Session:
                 "turns": [{"question": asdict(t.question), "answer": t.answer, "skipped": t.skipped, "seconds": t.seconds,
                            "evaluation": asdict(t.evaluation) if t.evaluation else None} for t in self.turns],
                 "summary": self.summary(), "notices": self.notices}
+
+    # ---- state: lets a stateless server (Vercel) keep the defense in the browser between requests ---- #
+    def to_state(self) -> dict:
+        return {"v": 1, "id": self.id, "lang": self.lang, "started": self.started, "backend": self.backend.name,
+                "report": asdict(self.report), "presentation": asdict(self.presentation) if self.presentation else None,
+                "settings": asdict(self.settings), "structure_warnings": self.structure_warnings,
+                "slide_warnings": self.slide_warnings, "notices": self.notices,
+                "analysis": {**self.analysis, "questions": [asdict(q) for q in self.analysis["questions"]]},
+                "queue": [asdict(q) for q in self.queue],
+                "turns": [{**asdict(t), "question": asdict(t.question),
+                           "evaluation": asdict(t.evaluation) if t.evaluation else None} for t in self.turns]}
+
+    @classmethod
+    def from_state(cls, st: dict) -> "Session":
+        """Rebuilds a session from to_state() (the server signs the state, so it cannot be edited by the browser)."""
+        s = cls.__new__(cls)
+        s.id, s.lang, s.started = st["id"], st["lang"], st["started"]
+        s.report = report_from_dict(st["report"])
+        s.presentation = presentation_from_dict(st["presentation"]) if st.get("presentation") else None
+        cfg = dict(st["settings"])
+        cfg["jury"] = [JuryMember(**m) for m in cfg["jury"]]
+        s.settings = Settings(**cfg)
+        s.structure_warnings, s.slide_warnings, s.notices = st["structure_warnings"], st["slide_warnings"], st["notices"]
+        s.analysis = {**st["analysis"], "questions": [Question(**q) for q in st["analysis"]["questions"]]}
+        s.queue = [Question(**q) for q in st["queue"]]
+        s.turns = [Turn(question=Question(**t["question"]), answer=t["answer"],
+                        evaluation=Evaluation(**t["evaluation"]) if t["evaluation"] else None,
+                        skipped=t["skipped"], seconds=t["seconds"]) for t in st["turns"]]
+        s.backend = GeminiBackend() if st["backend"] == "gemini" and ai_available() else OfflineBackend()
+        return s
 
     def save(self, folder: str | Path = HERE / "sessions") -> Path:
         folder = Path(folder)
