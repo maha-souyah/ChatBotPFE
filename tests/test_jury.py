@@ -84,6 +84,8 @@ class TestDocuments(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             jc.load_report("x.txt", b"too short")
         with self.assertRaises(RuntimeError):
+            jc.load_report("x.txt", ("forty words of text " * 10).encode())     # 40 words: not a report
+        with self.assertRaises(RuntimeError):
             jc.load_report("x.odt", b"data")
         with self.assertRaises(RuntimeError):
             jc.load_presentation("x.key", b"data")
@@ -167,6 +169,9 @@ class TestGemini(unittest.TestCase):
         self.assertIn("Devil's advocate", prompt)                      # temperaments reach the model
         self.assertIn("English", body["systemInstruction"]["parts"][0]["text"])
 
+    def setUp(self):
+        jc.GeminiBackend.COOLDOWN.clear()
+
     def test_fallback_to_next_model_on_quota(self):
         transport, calls = fake_transport((429, {"error": {"message": "quota"}}), ok(ANALYSIS))
         backend = jc.GeminiBackend("k", transport)
@@ -174,6 +179,9 @@ class TestGemini(unittest.TestCase):
         self.assertIn("model-a", calls[0]["url"])
         self.assertIn("model-b", calls[1]["url"])
         self.assertEqual(backend.last_model, "model-b")
+        transport, calls = fake_transport(ok(ANALYSIS))                 # the exhausted model is skipped for a while
+        jc.GeminiBackend("k", transport).analyze(self.report, None, self.settings(), "en")
+        self.assertIn("model-b", calls[0]["url"])
 
     def test_errors(self):
         cases = [
@@ -207,6 +215,9 @@ class TestSession(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report = jc.load_report(SAMPLES / "sample_report.md")
+
+    def setUp(self):
+        jc.GeminiBackend.COOLDOWN.clear()
 
     def gemini_session(self, *evals, **kw):
         transport, calls = fake_transport(ok(ANALYSIS), *[ok(e) for e in evals])

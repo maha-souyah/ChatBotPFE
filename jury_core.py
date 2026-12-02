@@ -32,7 +32,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROMPTS = HERE / "prompts"
-GEMINI_API = "https://generativelanguage.googleapis.com/v1beta"
+GEMINI_API = os.environ.get("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta")   # override: tests
 # Main model, then fallbacks (quota, overload or a model removed from the API). Override with GEMINI_MODELS="a,b,c".
 DEFAULT_MODELS = [m.strip() for m in os.environ.get(
     "GEMINI_MODELS", "gemini-3.6-flash,gemini-3.5-flash,gemini-2.5-flash,gemini-2.5-flash-lite").split(",") if m.strip()]
@@ -387,11 +387,11 @@ def split_sections(text: str) -> list[Section]:
 
 def load_report(path: str | Path, data: bytes | None = None) -> Report:
     text = re.sub(r"\n{3,}", "\n\n", extract_text(path, data)).strip()
-    if len(text) < 200:
-        raise RuntimeError("The report looks empty or unreadable (less than 200 characters extracted). "
+    words = len(re.findall(r"\w+", text))
+    if words < 150:
+        raise RuntimeError(f"The report looks empty or unreadable (only {words} words extracted). "
                            "If it is a scanned PDF, export it again as a text PDF or DOCX.")
     sections = split_sections(text)
-    words = len(re.findall(r"\w+", text))
     stats = {
         "words": words,
         "estimated_pages": max(1, round(words / 350)),
@@ -791,6 +791,7 @@ class GeminiBackend(Backend):
     the next model of the list is tried."""
     name = "gemini"
     MAX_DOC_CHARS = 600_000             # far above a normal PFE report (Gemini Flash reads ~1M tokens)
+    COOLDOWN: dict[str, float] = {}     # model -> time until which it is skipped (quota exhausted / not found)
 
     def __init__(self, api_key: str | None = None, transport=None):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY", "")
@@ -805,7 +806,9 @@ class GeminiBackend(Backend):
                                  "temperature": 0.4, "maxOutputTokens": max_tokens},
         }
         errors = []
-        for model in settings.models:
+        now = time.time()
+        models = [m for m in settings.models if GeminiBackend.COOLDOWN.get(m, 0) < now] or settings.models
+        for model in models:
             status, data = self.transport(f"{GEMINI_API}/models/{model}:generateContent", body, self.api_key)
             if status == 200:
                 self.last_model = model
@@ -815,6 +818,8 @@ class GeminiBackend(Backend):
                 raise AIError("Invalid or missing GEMINI_API_KEY.")
             if status in (429, 500, 502, 503, 504, 404):     # quota, overload, model renamed: try the next model
                 errors.append(f"{model}: HTTP {status}")
+                if status in (429, 404):                          # skip it for a while instead of retrying each call
+                    GeminiBackend.COOLDOWN[model] = now + (60 if status == 429 else 3600)
                 continue
             raise AIError(f"Gemini API error HTTP {status}: {message}")
         quota = any("429" in e for e in errors)
