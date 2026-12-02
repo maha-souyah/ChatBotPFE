@@ -21,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from jury_core import (load_env_file, DIFFICULTIES, LANGS, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
+from jury_core import (load_env_file, DIFFICULTIES, LANGS, MAX_JURY, PRESETS, ROLES, TEMPERAMENTS, AIError, OfflineBackend, Session,
                        Settings, ai_available, get_backend, load_presentation, load_report, make_jury,
                        question_bank_markdown)
 
@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                 backend = "offline" if FORCE_OFFLINE or not ai_available() else "gemini"
                 return self._json({
                     "version": VERSION, "backend": backend, "difficulties": DIFFICULTIES,
-                    "roles": {k: v["name"] for k, v in ROLES.items()},
+                    "roles": {k: {"name": v["name"], "focus": v["focus"]} for k, v in ROLES.items()}, "max_jury": MAX_JURY,
                     "temperaments": {k: {"name": v["name"], "style": {"en": v["style"], "fr": v["style_fr"]}}
                                      for k, v in TEMPERAMENTS.items()},
                     "presets": {k: [{"role": r, "temperament": t} for r, t in v] for k, v in PRESETS.items()}})

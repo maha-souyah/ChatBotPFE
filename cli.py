@@ -4,7 +4,7 @@ Jury PFE AI - terminal version.
 
   python3 cli.py samples/sample_report.md                 # interactive mock defense
   python3 cli.py report.pdf --slides slides.pptx --questions 8 --difficulty hard
-  python3 cli.py report.pdf --preset tough                # or --jury president:demanding examiner:challenging
+  python3 cli.py report.pdf --preset tough                # or --jury president:demanding technical:challenging rapporteur:neutral
   python3 cli.py report.docx --export-questions questions.md   # only the list of likely questions
   python3 cli.py report.pdf --offline                     # without AI (template questions)
   python3 cli.py report.pdf --answers answers.txt         # non-interactive: one answer per paragraph

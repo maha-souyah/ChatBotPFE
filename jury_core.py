@@ -45,21 +45,38 @@ LANGS = ("fr", "en")
 ROLES = {
     "president": {
         "name": {"en": "Jury President", "fr": "Président du jury"},
-        "role": "University professor chairing the jury. Focuses on scientific rigor, the problem statement, "
-                "positioning against the state of the art, methodology and the student's own contribution.",
+        "focus": {"en": "Overview: problem, contribution, methodology", "fr": "Vue d'ensemble : problématique, contribution, méthodologie"},
+        "role": "University professor chairing the jury. Looks at the whole project: the problem statement, the "
+                "student's own contribution, the methodology, the coherence between objectives and results.",
     },
-    "examiner": {
-        "name": {"en": "Examiner (rapporteur)", "fr": "Rapporteur"},
-        "role": "Professor who read the report in detail. Focuses on technical choices and their justification, "
-                "architecture, implementation, alternatives not chosen, tests, results and their validity.",
+    "technical": {
+        "name": {"en": "Technical Expert", "fr": "Expert technique"},
+        "focus": {"en": "Architecture, technical choices, tests, performance", "fr": "Architecture, choix techniques, tests, performances"},
+        "role": "Senior engineer. Looks at the technical work: architecture, technologies and why they were chosen, "
+                "alternatives not chosen, implementation, tests, performance, scalability, security.",
+    },
+    "rapporteur": {
+        "name": {"en": "Report Examiner (rapporteur)", "fr": "Rapporteur"},
+        "focus": {"en": "The written report: structure, state of the art, references", "fr": "Le rapport écrit : structure, état de l'art, références"},
+        "role": "Professor who read the written report in detail. Looks at the document itself: structure and "
+                "balance of the chapters, state of the art and references, figures and tables, consistency between "
+                "chapters, clarity of the writing, claims not supported by the report, missing sections.",
     },
     "industry": {
         "name": {"en": "Industry Expert", "fr": "Expert professionnel"},
-        "role": "Engineer or manager from a company. Focuses on business value, cost, deployment, users, "
-                "security, maintenance and what happens after the project.",
+        "focus": {"en": "Business value, cost, deployment, users", "fr": "Valeur métier, coûts, déploiement, utilisateurs"},
+        "role": "Engineer or manager from a company. Looks at the real-world value: users, business benefit, cost, "
+                "deployment, maintenance, risks, and what happens after the project.",
+    },
+    "communication": {
+        "name": {"en": "Communication Expert", "fr": "Expert en communication"},
+        "focus": {"en": "The slides and the oral presentation", "fr": "Les slides et la présentation orale"},
+        "role": "Teacher of communication. Looks at the presentation: clarity and density of the slides, consistency "
+                "between slides and report, ability to summarise, to explain a figure, to manage the time.",
     },
     "supervisor": {
         "name": {"en": "Academic Supervisor", "fr": "Encadrant académique"},
+        "focus": {"en": "The work done, difficulties, what was learned", "fr": "Le travail réalisé, les difficultés, les apprentissages"},
         "role": "The student's supervisor. Knows the project; asks questions that let the student show the "
                 "work, the difficulties met and what was learned.",
     },
@@ -97,14 +114,15 @@ TEMPERAMENTS = {
     },
 }
 
-PRESETS = {      # ready-made juries offered by the interface
-    "classic": [("president", "demanding"), ("examiner", "neutral"), ("industry", "challenging")],
-    "kind": [("president", "benevolent"), ("supervisor", "benevolent"), ("examiner", "neutral")],
-    "tough": [("president", "demanding"), ("examiner", "challenging"), ("industry", "pressing")],
+PRESETS = {      # ready-made juries offered by the interface: a usual PFE jury has 4 members
+    "classic": [("president", "demanding"), ("technical", "challenging"), ("rapporteur", "neutral"), ("industry", "pressing")],
+    "kind": [("president", "benevolent"), ("technical", "neutral"), ("rapporteur", "benevolent"), ("supervisor", "benevolent")],
+    "tough": [("president", "demanding"), ("technical", "challenging"), ("rapporteur", "demanding"), ("industry", "pressing")],
 }
+MAX_JURY = 5
 
 CATEGORIES = ["context", "state_of_the_art", "methodology", "technical_choices", "results",
-              "limitations", "perspectives", "contribution", "presentation"]
+              "limitations", "perspectives", "contribution", "report", "presentation"]
 DIFFICULTIES = ["easy", "medium", "hard"]
 SCORE_CRITERIA = ["relevance", "accuracy", "completeness", "clarity"]   # each 0-5 -> grade /20
 
@@ -282,7 +300,7 @@ class Evaluation:
 def make_jury(spec: list[tuple[str, str]] | None = None) -> list[JuryMember]:
     spec = spec or PRESETS["classic"]
     jury = [JuryMember(f"m{i+1}", r, t) for i, (r, t) in enumerate(spec) if r in ROLES and t in TEMPERAMENTS]
-    return jury[:4] or [JuryMember("m1", "president", "neutral")]
+    return jury[:MAX_JURY] or [JuryMember("m1", "president", "neutral")]
 
 
 @dataclass
@@ -600,12 +618,12 @@ OFFLINE_TEMPLATES = [
                ["need", "before", "users", "cost", "time"]),
         "fr": ("Pourquoi l'organisme d'accueil avait-il besoin de ce projet ? Quelle était la situation avant votre travail ?",
                ["besoin", "avant", "utilisateurs", "coût", "temps"])}),
-    ("state_of_the_art", "president", "medium", {
+    ("state_of_the_art", "rapporteur", "medium", {
         "en": ("Which existing solutions did you study, and why were they not sufficient?",
                ["existing", "comparison", "limitation", "criteria"]),
         "fr": ("Quelles solutions existantes avez-vous étudiées, et pourquoi n'étaient-elles pas suffisantes ?",
                ["existantes", "comparaison", "limites", "critères"])}),
-    ("technical_choices", "examiner", "medium", {
+    ("technical_choices", "technical", "medium", {
         "en": ("Why did you choose {term} rather than an alternative? Which options did you compare?",
                ["{term}", "alternative", "criteria", "comparison", "advantage"]),
         "fr": ("Pourquoi avez-vous choisi {term} plutôt qu'une autre solution ? Quelles options avez-vous comparées ?",
@@ -615,7 +633,7 @@ OFFLINE_TEMPLATES = [
                ["steps", "planning", "validation", "method"]),
         "fr": ("Décrivez votre méthodologie. Comment avez-vous organisé le projet et validé chaque étape ?",
                ["étapes", "planning", "validation", "méthode"])}),
-    ("results", "examiner", "hard", {
+    ("results", "technical", "hard", {
         "en": ("How did you evaluate your results? Which metrics did you use and what were the values?",
                ["metric", "value", "test", "baseline", "dataset"]),
         "fr": ("Comment avez-vous évalué vos résultats ? Quelles métriques avez-vous utilisées et quelles valeurs avez-vous obtenues ?",
@@ -625,16 +643,41 @@ OFFLINE_TEMPLATES = [
                ["limitation", "impact", "improvement"]),
         "fr": ("Quelles sont les principales limites de votre solution, et quel impact peuvent-elles avoir sur son utilisation ?",
                ["limites", "impact", "amélioration"])}),
-    ("technical_choices", "examiner", "hard", {
+    ("technical_choices", "technical", "hard", {
         "en": ("What happens if the volume of data or users is multiplied by 100? Is your architecture ready?",
                ["scalability", "performance", "bottleneck", "architecture"]),
         "fr": ("Que se passe-t-il si le volume de données ou d'utilisateurs est multiplié par 100 ? Votre architecture est-elle prête ?",
                ["montée en charge", "performance", "goulot", "architecture"])}),
-    ("contribution", "supervisor", "medium", {
+    ("contribution", "president", "medium", {
         "en": ("What exactly was your personal contribution, compared to what already existed or was done by others?",
                ["personal", "contribution", "existing", "team"]),
         "fr": ("Quelle a été exactement votre contribution personnelle, par rapport à ce qui existait ou a été fait par d'autres ?",
                ["personnelle", "contribution", "existant", "équipe"])}),
+    ("report", "rapporteur", "medium", {
+        "en": ("Your introduction states the objectives. Where in the report do you show that each objective was reached?",
+               ["objectives", "results", "chapter", "evidence"]),
+        "fr": ("Votre introduction fixe des objectifs. Où montrez-vous dans le rapport que chaque objectif est atteint ?",
+               ["objectifs", "résultats", "chapitre", "preuve"])}),
+    ("report", "rapporteur", "hard", {
+        "en": ("Which references were the most important for your choices, and what did each one bring to the project?",
+               ["references", "choice", "comparison", "source"]),
+        "fr": ("Quelles références ont le plus compté dans vos choix, et qu'a apporté chacune au projet ?",
+               ["références", "choix", "comparaison", "source"])}),
+    ("context", "industry", "medium", {
+        "en": ("How much does your solution cost to deploy and to maintain, and what does it save the organization?",
+               ["cost", "maintenance", "savings", "users"]),
+        "fr": ("Combien coûte votre solution à déployer et à maintenir, et que fait-elle gagner à l'organisme ?",
+               ["coût", "maintenance", "gain", "utilisateurs"])}),
+    ("presentation", "communication", "medium", {
+        "en": ("Take your results slide: what is the one message the jury must remember from it?",
+               ["message", "result", "figure", "short"]),
+        "fr": ("Prenez votre slide de résultats : quel est le message unique que le jury doit en retenir ?",
+               ["message", "résultat", "chiffre", "court"])}),
+    ("contribution", "supervisor", "easy", {
+        "en": ("What was the main difficulty you met during the project, and how did you overcome it?",
+               ["difficulty", "solution", "learned"]),
+        "fr": ("Quelle a été la principale difficulté rencontrée pendant le projet, et comment l'avez-vous surmontée ?",
+               ["difficulté", "solution", "appris"])}),
     ("perspectives", "industry", "medium", {
         "en": ("If you had six more months, what would you improve first, and why?",
                ["priority", "improvement", "reason", "deployment"]),
@@ -667,10 +710,15 @@ class OfflineBackend(Backend):
         main_term = terms[0] if terms else ("cette technologie" if lang == "fr" else "this technology")
         order = {"easy": 0, "medium": 1, "hard": 2}
         target = order.get(settings.difficulty, 1)
-        overview, rest = OFFLINE_TEMPLATES[:1], OFFLINE_TEMPLATES[1:]
-        if settings.opening_pitch:               # the pitch already plays the role of the overview question
-            overview = []
-        chosen = overview + sorted(rest, key=lambda t: abs(order[t[2]] - target))[: max(0, settings.num_questions - len(overview))]
+        pool = [t for t in OFFLINE_TEMPLATES if t[0] != "presentation" or pres is not None]
+        closeness = lambda t: abs(order[t[2]] - target)
+        chosen = [] if settings.opening_pitch else pool[:1]       # the pitch already plays the overview question
+        for m in settings.jury:                                     # every member asks in their own field first
+            mine = sorted((t for t in pool if t[1] == m.role and t not in chosen), key=closeness)
+            if mine:
+                chosen.append(mine[0])
+        chosen += sorted((t for t in pool if t not in chosen), key=closeness)
+        chosen = chosen[: settings.num_questions]
         chosen.sort(key=OFFLINE_TEMPLATES.index)
         by_role: dict[str, list[JuryMember]] = {}
         for m in settings.jury:

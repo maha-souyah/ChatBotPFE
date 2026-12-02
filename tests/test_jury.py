@@ -109,15 +109,16 @@ class TestDocuments(unittest.TestCase):
 
 class TestJury(unittest.TestCase):
     def test_make_jury_validates_and_limits(self):
-        jury = jc.make_jury([("president", "demanding"), ("ghost", "neutral"), ("examiner", "angry"),
-                             ("industry", "pressing"), ("supervisor", "benevolent"), ("examiner", "neutral"),
-                             ("president", "neutral")])
-        self.assertEqual([m.role for m in jury], ["president", "industry", "supervisor", "examiner"])
+        jury = jc.make_jury([("president", "demanding"), ("ghost", "neutral"), ("technical", "angry"),
+                             ("industry", "pressing"), ("supervisor", "benevolent"), ("rapporteur", "neutral"),
+                             ("communication", "neutral"), ("president", "neutral")])
+        self.assertEqual([m.role for m in jury], ["president", "industry", "supervisor", "rapporteur", "communication"])
         self.assertEqual(jc.make_jury([("x", "y")])[0].role, "president")    # never an empty jury
 
-    def test_presets_are_valid(self):
+    def test_presets_are_valid_four_member_juries(self):
         for name, spec in jc.PRESETS.items():
-            self.assertEqual(len(jc.make_jury(spec)), len(spec), name)
+            self.assertEqual(len(jc.make_jury(spec)), 4, name)
+        self.assertEqual({r for r, _ in jc.PRESETS["classic"]}, {"president", "technical", "rapporteur", "industry"})
 
     def test_reaction_follows_temperament(self):
         demanding, kind = jc.JuryMember("m1", "president", "demanding"), jc.JuryMember("m2", "supervisor", "benevolent")
@@ -135,7 +136,10 @@ class TestOffline(unittest.TestCase):
         qs = jc.OfflineBackend().analyze(self.report, None, settings, "fr")["questions"]
         self.assertEqual(len(qs), 6)
         self.assertTrue(qs[0].text.startswith("Pouvez-vous"))
-        self.assertEqual({q.member for q in qs}, {"m1", "m2", "m3"})          # every member asks
+        self.assertEqual({q.member for q in qs}, {"m1", "m2", "m3", "m4"})    # every member asks
+        rapporteur = next(m.id for m in settings.jury if m.role == "rapporteur")
+        self.assertTrue(any(q.member == rapporteur and q.category in ("report", "state_of_the_art") for q in qs))
+        self.assertFalse(any(q.category == "presentation" for q in qs))         # no slide question without slides
 
     def test_good_answer_scores_higher_than_bad(self):
         b, s = jc.OfflineBackend(), jc.Settings()
@@ -163,7 +167,7 @@ class TestGemini(unittest.TestCase):
         body = calls[0]["body"]
         self.assertEqual(body["generationConfig"]["responseMimeType"], "application/json")
         self.assertEqual(body["generationConfig"]["responseJsonSchema"]["properties"]["questions"]["items"]
-                         ["properties"]["member"]["enum"], ["m1", "m2", "m3"])
+                         ["properties"]["member"]["enum"], ["m1", "m2", "m3", "m4"])
         prompt = body["contents"][0]["parts"][0]["text"]
         self.assertIn("<slides", prompt)
         self.assertIn("Devil's advocate", prompt)                      # temperaments reach the model

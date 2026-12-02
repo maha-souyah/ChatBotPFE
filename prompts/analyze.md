@@ -15,8 +15,9 @@ Presentation slides provided: {{SLIDES}}
    claim on a slide that the report does not support, an important chapter absent from the slides, a
    different number). Empty list if there are no slides or no issue.
 6. `questions`: exactly {{NUM_QUESTIONS}} questions, as a real jury would ask them orally.
-   - `member`: the id of the jury member who asks. Distribute the questions between all members, and match
-     each question to the member's role (what they look at) and temperament (how they ask it).
+   - `member`: the id of the jury member who asks. Every member asks at least one question IN THEIR OWN FIELD
+     (the technical expert on the technical work, the rapporteur on the written report itself, the communication
+     expert on the slides...), then distribute the rest. Match the wording to the member's temperament.
    - Cover different `category` values; give priority to the weak points and slide issues found above.
    - Overall level: {{DIFFICULTY}} (easy = factual, medium = justification, hard = critical / "what if").
    - Each question must be specific to THIS project (name the technology, the figure, the chapter, the slide).
